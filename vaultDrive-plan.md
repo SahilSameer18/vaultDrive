@@ -1,13 +1,25 @@
-# VaultDrive Study Hub: Complete Plan
+# VaultDrive Knowledge Vault: Complete Plan
 
-Goal: extend VaultDrive from a cloud storage app into a personal interview-prep hub, where PDFs, links, YouTube playlists, and AI-generated `.md` roadmaps live in one place, searchable, tagged, and safe to back up.
+**One-line goal:** extend VaultDrive from a cloud storage app into a knowledge vault for developers, where files, links, and markdown notes live in one place, organized with tags, found with fast search, and safe to back up.
+
+**Scope rule:** this is a storage and organization product. It stores, organizes, finds, and exports things. It does not track progress, streaks, or reminders (that belongs in PrepStack).
 
 Based on the README. Verify field names and middleware against the actual code before implementing.
 
 **Core rules**
-- Use the app for your own prep from week one, so features come from real need and resume numbers are true.
+- Use the app for your own prep resources from week one, so features come from real need and resume numbers are true.
 - Don't start the next phase until the current one is deployed.
 - DSA problems first each day, hub work second.
+
+---
+
+## Before You Start (~1 hour)
+
+- [ ] Tag the current code as `v1.0` (`git tag v1.0 && git push --tags`)
+- [ ] Create a `hub` branch and do all work there
+- [ ] Keep Vercel and Render deploying from `main` until the hub is stable
+- [ ] Copy this file into the repo as `docs/PLAN.md`
+- [ ] Decide the tagline (see the one-line goal above)
 
 ---
 
@@ -19,13 +31,14 @@ Based on the README. Verify field names and middleware against the actual code b
 
 ---
 
-## Phase 1: Study Hub Core (~1 week)
+## Phase 1: Vault Core (~1 week)
 
 1. **Link items**
    - Add `FileKind` enum (`FILE`, `LINK`) to `File`, plus `url` and `notes` fields
    - Make Cloudinary fields nullable
    - Add `kind` guards to permanent purge, quota math, batch download, and preview
    - "Add link" modal with URL, title, notes, tags
+   - A YouTube playlist is just a link item (no per-video tracking)
 2. **Tags**
    - `Tag` model, many-to-many with `File`, unique on `[userId, name]`
    - Tag chips in upload and link modals, sidebar tag filter, `?tag=` on `GET /files`
@@ -40,33 +53,21 @@ Based on the README. Verify field names and middleware against the actual code b
 
 ---
 
-## Phase 2: Prep-Specific Features (~1.5 weeks)
+## Phase 2: Capture & Organization (~1 week)
 
-- **YouTube playlist import**
-  - Paste a playlist link, fetch videos via YouTube Data API (`playlistItems.list`)
-  - Store each video as a child item with a manual "watched" checkbox and a progress bar
-  - The API cannot tell what you've watched, so tracking is manual
-  - Free quota is about 10,000 units/day, which is plenty
 - **Link metadata**
   - YouTube oEmbed for titles and thumbnails; Open Graph tags for other sites
   - **SSRF protection is required:** block private and internal IP ranges, enforce timeouts and size caps, allow only `http` and `https`
-- **Roadmap checklists**
-  - Turn markdown task lists (`- [ ]`) in your AI-generated plans into trackable items
-  - Progress percentage per roadmap
-- **Revision reminders**
-  - Simple spaced repetition: 1, 3, 7, 14, 30 day intervals
-  - Reuse the existing `Notification` model with a new `REVISION_DUE` type
-  - Compute "due today" on app open instead of using cron (Render's free tier sleeps, so cron is unreliable)
-- **Prep dashboard**: items by topic, revisions due, playlist and roadmap progress, study streak
-- **Quick-add / command palette** (`Ctrl+K`): search, add link, new note
-- **In-app note editor**: create and edit `.md` notes directly, so AI output can be pasted and saved without leaving the app
+- **In-app note editor**: create and edit `.md` notes directly, so AI-generated plans can be pasted and saved without leaving the app
+- **Quick add / command palette** (`Ctrl+K`): search, add link, new note
+- **Bulk tagging**: select multiple items and add or remove tags at once (reuses your multi-select bar)
+- **Import**: bulk-add links from a pasted list or a browser bookmarks HTML file
 
 ---
 
 ## Phase 3: Reliability (~1 week)
 
 - **Export all**: stream a zip with `archiver`, including a `links.md` manifest and the folder structure (makes VaultDrive a real backup tool)
-- **Import**: bulk-add links from a pasted list or a browser bookmarks HTML file
 - **Version history for notes**: keep the last N versions of each `.md` file, with restore
 - **Keep-alive and health checks**: `/health` endpoint with a free UptimeRobot ping to avoid Render cold starts
 - **PDF text search (optional, hard)**: direct uploads mean the server never holds file bytes, so this needs a background job that fetches the PDF from Cloudinary and extracts text with `pdf-parse`. Do this last, or skip it.
@@ -75,7 +76,7 @@ Based on the README. Verify field names and middleware against the actual code b
 
 ## Phase 4: Engineering Polish (~1 week)
 
-- **Playwright end-to-end tests** for the main flows: register, upload, tag, search, share, trash and restore
+- **Playwright end-to-end tests** for the main flows: register, upload, add link, tag, search, share, trash and restore
 - **OpenAPI / Swagger docs** generated from your Zod schemas
 - **Structured logging** (`pino`) with request IDs, and **Sentry** (free tier) for error tracking
 - **Security hardening**
@@ -103,7 +104,8 @@ Cover your best logic first:
 - [ ] Add a CI status badge to the README
 
 ### Showcase
-- [ ] README with screenshots or a GIF
+- [ ] Rewrite the README, landing page, and FAQ for the knowledge vault positioning
+- [ ] README screenshots or a GIF
 - [ ] 2-minute demo video
 - [ ] "Why I built this" section
 - [ ] Architecture doc covering design decisions
@@ -113,19 +115,19 @@ Cover your best logic first:
 
 ## Timeline
 
-About **6 weeks at 8-10 hours/week**, alongside your internship and DSA.
+About **4-5 weeks at 8-10 hours/week**, alongside your internship and DSA.
 
 If time gets tight, keep this priority order:
 1. Phase 0
 2. Phase 1
-3. Playlist import and revision reminders (Phase 2)
+3. Link metadata, note editor, and quick add (Phase 2)
 4. Export all (Phase 3)
 5. Tests and CI (Phase 5)
 6. Showcase (Phase 5)
 
 Cut first: version history, PDF text search, bookmarks import, accessibility pass.
 
-Note: tests and CI come last in this plan, so keep new code small and well-separated now to make it easy to test later.
+Note: tests and CI come last in this plan, so keep new code small and well-separated to make it easy to test later.
 
 ---
 
@@ -138,10 +140,9 @@ Note: tests and CI come last in this plan, so keep new code small and well-separ
 - Vitest or Jest, Supertest
 - Playwright
 
-**Accounts and keys**
-- YouTube Data API key (Google Cloud)
-- Sentry account
-- UptimeRobot account
+**Accounts**
+- Sentry
+- UptimeRobot
 
 **Check before starting**
 - Cloudinary free-plan limits for raw files (PDF, `.md`) and bandwidth
@@ -152,7 +153,7 @@ Note: tests and CI come last in this plan, so keep new code small and well-separ
 
 ## Resume Bullets (use only once true)
 
-- Extended VaultDrive with tagging, link items, and in-app markdown rendering, used daily to manage interview-prep resources
-- Implemented SSRF-safe link metadata fetching and spaced-repetition revision reminders
+- Extended VaultDrive into a knowledge vault with link items, tagging, and in-app markdown rendering, used daily to organize interview-prep resources
+- Implemented SSRF-safe link metadata fetching for YouTube and web links
 - Added full-text search with Postgres `tsvector` + GIN indexing, reducing search latency from X ms to Y ms
-- Built automated test coverage and a CI pipeline for auth, sharing, and folder-hierarchy logic
+- Built a streaming export-all backup and automated test coverage with a CI pipeline for auth, sharing, and folder-hierarchy logic
