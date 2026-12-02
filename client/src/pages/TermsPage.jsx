@@ -56,7 +56,7 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p className="mt-3 text-xs sm:text-sm font-mono text-[var(--color-vault-muted)] flex items-center gap-2">
-            <span>Last updated: August 2026</span>
+            <span>Last updated: December 2026</span>
           </p>
         </div>
 
@@ -126,7 +126,7 @@ export default function TermsPage() {
                   Session Security
                 </div>
                 <p className="text-xs text-[var(--color-vault-muted)] leading-relaxed">
-                  Changing your password immediately signs you out of all other devices.
+                  Changing your password revokes refresh sessions, including the current session. Existing access tokens may remain valid until they expire.
                 </p>
               </div>
             </section>
@@ -162,7 +162,7 @@ export default function TermsPage() {
                 <span className="text-[var(--color-vault-muted)] font-mono text-xs">§ 5.0</span> Link Sharing & Access Control
               </h2>
               <p>
-                VaultDrive grants you sovereign control over share tokens and secondary passcode protection barriers. You are exclusively responsible for controlling the distribution of generated links, setting expiration thresholds, and distributing passcodes to designated recipients.
+                You control the distribution and revocation of public links and account-based access. Public links have no passcode or configurable expiry. Revocation blocks future requests; it cannot remove copies already downloaded by recipients.
               </p>
             </section>
 
@@ -171,7 +171,7 @@ export default function TermsPage() {
                 <span className="text-[var(--color-vault-muted)] font-mono text-xs">§ 6.0</span> Data Deletion & Trash Recovery
               </h2>
               <p>
-                Deleted files move to Trash, where you can restore them at your discretion. Once you permanently delete a file or empty Trash, the file and its records are permanently removed.
+                Deleted files move to Trash, where you can restore them. Permanent deletion requests remove file records and request storage removal. Provider failures may require reconciliation; deletion is not an instant erasure guarantee.
               </p>
             </section>
 

@@ -28,7 +28,7 @@ flowchart TD
     subgraph Client ["🖥️ CLIENT TIER (React 19 · Vite · Tailwind CSS)"]
         SPA["<b>VaultDrive SPA</b><br/>React 19 · Lazy Routes · Modals"]
         AXIOS["<b>Resilient Network Client</b><br/>Axios Interceptor · 401 Mutex Queue"]
-        UPLOADER["<b>Direct Storage Client</b><br/>Chunked Streams · SHA-256 HMAC Uploads"]
+        UPLOADER["<b>Direct Storage Client</b><br/>Chunked Uploads · SHA-256 Signatures"]
     end
 
     %% ─── API GATEKEEPER TIER ───
@@ -95,7 +95,7 @@ flowchart TD
 
 ### 🔍 Server-Side Search & Multi-Field Sorting
 - **PostgreSQL Search**: Case-insensitive text search using Prisma `contains` (`mode: "insensitive"`).
-- **6 Sorting Modes**: Database-level sorting by `createdAt` (Newest/Oldest), `name` (A–Z / Z–A), `size` (Largest/Smallest), and `mimeType`.
+- **6 Sorting Modes**: Database-level sorting by `createdAt` (Newest/Oldest), `name` (A–Z / Z–A), and `size` (Largest/Smallest).
 - **Global Search**: Search queries apply across the entire vault regardless of directory depth.
 
 ### 📄 Server-Side Pagination
@@ -105,7 +105,7 @@ flowchart TD
 ### 🔐 Authentication & Session Management
 - **Dual-Token System with $O(1)$ Lookup**: 15-minute access tokens and 7-day refresh tokens stored as bcrypt hashes in PostgreSQL, delivered via `httpOnly` secure cookies.
 - **$O(1)$ Indexed Token Resolution**: JWT payload embeds a unique `tokenId`, enabling direct primary-key database lookups on `/auth/refresh` and `/auth/logout` to eliminate $O(N)$ CPU-expensive bcrypt loops across multi-device sessions.
-- **Google OAuth 2.0**: ID token verification via `google-auth-library` with relational `OAuthAccount` schema.
+- **Google OAuth 2.0**: ID token verification via `google-auth-library` with relational `OAuthAccount` schema. Matching emails are never automatically merged into an existing account.
 - **Token Rotation**: Axios interceptor handles `401 Unauthorized` responses and queues concurrent requests during token refresh using a mutex queue.
 - **Rate Limiting**: Auth endpoints limited to 10 requests per 15 minutes; global API limited to 500 requests per 15 minutes.
 
@@ -118,19 +118,21 @@ flowchart TD
 - **Mobile-First Touch Ergonomics**: Full-width card layout on phones with 1-touch folder actions (Rename & Move to Trash always visible on mobile, smooth hover on desktop).
 
 ### ⚡ Upload Pipeline & Multi-File Batching
-- **Direct Presigned HMAC Uploads**: Direct browser-to-Cloudinary uploads using HMAC SHA-256 signatures (`sign-upload` → Cloudinary → `confirm-upload`). Server does not buffer file bytes in memory.
-- **Zero-Trust Server Confirmation**: Backend strictly enforces directory namespace isolation (`vaultDrive/${userId}/...`), queries Cloudinary's Admin API for real byte metrics, calculates storage quota using verified numbers (preventing client-side size manipulation), and auto-purges unconfirmed quota overflows.
+- **Direct Signed Uploads**: Browser-to-Cloudinary uploads using SHA-256 signatures (`sign-upload` → Cloudinary → `confirm-upload`), authenticated asset delivery, and overwrite protection.
+- **Idempotent Confirmation**: Pending uploads are consumed transactionally, and repeated confirmations return the existing file.
+- **Verified Server Confirmation**: Requires an unconsumed pending upload in the user's namespace and matching authenticated storage metadata. Provider failures are retryable errors. Expired unconfirmed assets are reconciled separately; existing registered assets are never deleted by confirmation retries.
 - **Multi-File Batch Queue**: Select up to 10 files at once with controlled 2-stream concurrency worker queue, individual `AbortController` cancellation, and drag-and-drop queue reordering.
 - **Multi-Item Selection & Floating Batch Action Bar**: Checkbox selection on both files and folders across Grid and List views with active gold ring indicators, dynamic total byte count calculations, and keyboard shortcuts (`Ctrl+A` / `Cmd+A` to Select All, `Esc` to Deselect).
 - **1-Click Batch Operations**:
   - 🗑️ **Atomic Batch Move-to-Trash**: Moves multiple selected files, folders, and recursive descendant subtrees to Trash in a single database transaction (`POST /api/v1/files/batch-trash`).
   - 📥 **Sequential Batch Download**: Automatically downloads all selected files sequentially with popup-guard pacing.
 - **Chunked Uploads**: Slices files ≥10MB into chunks with exponential backoff retries.
-- **1 GB Storage Quota**: Backend enforces quota checks before issuing signatures and on upload confirmation.
+- **Storage Usage Checks**: File sizes are checked against the 1 GB quota before signing and during confirmation using provider-verified metadata.
 - **Visibility Toggle**: Switches files between `PRIVATE` and `PUBLIC`.
 - **Drag-and-Drop**: Whole-page drag-and-drop overlay with batch file detection.
 
 ### 🔔 Sharing & Permissions Management
+- **Authorized File Delivery**: Owner and recipient API responses use 15-minute file tickets instead of raw storage URLs. Each content request rechecks current permissions.
 - **Zero-Leak Gatekeeper Streaming Proxy (`/share/:shareToken/content`)**: Public share links never expose raw Cloudinary URLs to the client. Previews and downloads stream server-side through a single gatekeeper checkpoint with short-lived (1-hour), file-scoped JWT access tickets (`?access=<jwt>`), isolated secret verification (`SHARE_ACCESS_TOKEN_SECRET`), live `Content-Length` headers, and `Cache-Control: no-store`.
 - **RFC 5987 / RFC 6266 Headers**: Dual ASCII & UTF-8 filename encoding with conditional `Content-Disposition: attachment` when `?action=download` is passed.
 - **HEAD-Probe Token Auto-Recovery**: Client-side media players transparently probe 401/403 expirations via `HEAD` requests and silently re-mint fresh access tickets without disrupting viewing.
@@ -148,7 +150,7 @@ flowchart TD
 
 ### 👁️ Inline Multi-Format Media & Document Previews
 - **Rich In-Browser Media Previews**: React portal overlays for Images (`.png`, `.jpg`, `.webp`, `.svg`, `.gif`), HTML5 Videos (`.mp4`, `.webm`, `.mov`), and Audio (`.mp3`, `.wav`, `.ogg`).
-- **Interactive Document Previews**: Embedded PDF reader and Google Docs Viewer integration for Microsoft Office files (`.docx`, `.xlsx`, `.pptx`, `.csv`, `.doc`, `.xls`, `.ppt`).
+- **Document Access**: Embedded PDF previews and downloads for Office documents.
 - **Dark Code & Text Reader**: Syntax-friendly preview for code and text files (`.js`, `.jsx`, `.ts`, `.tsx`, `.html`, `.css`, `.json`, `.txt`, `.md`, `.py`, `.java`).
 
 ### 🏷️ File Renaming with Extension Protection
@@ -161,7 +163,7 @@ flowchart TD
 - **Global `<UserAvatar />` Component**: Reusable circular avatar with automatic fallback to gold-accent monogram badges if an image fails to load.
 - **Profile Updates**: Direct username modification (`PATCH /api/v1/auth/profile`) with real-time uniqueness validation.
 - **Dual-Mode Password Security**: Google OAuth users can set a password to enable hybrid (Google + Email/Password) login. Existing password users must verify their current password via bcrypt before updating (`PATCH /api/v1/auth/change-password`).
-- **Session Revocation**: Changing a password automatically purges all active refresh tokens in the database, signing out all other active devices.
+- **Refresh Session Revocation**: Changing a password purges refresh tokens, including the current browser's. Already issued access tokens remain valid until expiry.
 
 ### 📊 Storage & Analytics Dashboard
 - **Visual Analytics Page (`/storage`)**: Category highlight cards (Documents, Images, Media, Other Files), circular SVG donut ring chart, and free space indicators.
@@ -175,9 +177,9 @@ flowchart TD
   - **Session Logout** (*"Locking your vault…"*)
   - **Public File Decryption** (*"Decrypting shared vault file…"*)
 
-### 📜 Modular Landing Page & Legal Compliance
+### 📜 Landing Page & Policy Pages
 - **Decoupled Architecture**: Landing page modularized into 6 focused subcomponents (`LandingNavbar`, `HeroSection`, `CoreBenefits`, `ComparisonMatrix`, `FaqSection`, `LandingFooter`).
-- **Legal Compliance**: Full dark-mode **Terms of Service** (`/terms`) and **Privacy Policy** (`/privacy`) pages with legal consent integration on user registration.
+- **Policy Pages**: **Terms of Service** (`/terms`) and **Privacy Policy** (`/privacy`) linked from registration and the site footer.
 - **Route Navigation Helper**: `ScrollToTop` ensures instant top-of-page rendering when navigating between marketing, legal, and application pages.
 
 ### 🌐 SEO, PWA & Search Privacy
@@ -192,17 +194,18 @@ flowchart TD
 | Layer | Implementation Details |
 | :--- | :--- |
 | **HTTP Headers** | `helmet()` with tailored CSP whitelisting `self`, `*.cloudinary.com` (for direct uploads, avatars & authenticated in-vault media), `*.googleusercontent.com` (Google avatars), and `docs.google.com` (Office docs viewer). HSTS enabled in production. |
-| **Authentication** | Dual-token JWT; refresh tokens stored as bcrypt hashes. Access token delivered exclusively via HttpOnly secure cookie (no JSON body exposure). |
+| **Authentication** | Dual-token JWT; refresh tokens stored as bcrypt hashes. Tokens use HttpOnly cookies; the refresh response also currently contains the access token. |
 | **Token Lifecycle Cleanup** | Global expired token sweep on server boot (for Render sleep cycles), continuous 24h interval, and per-user stale token purge on session auth. |
 | **Session Invalidation**| Password changes purge all existing refresh token records for the user across all devices. |
 | **Trash Access Guard** | Public share links, shared-with-me, and permanent delete endpoints return `404` for non-trashed or unauthorized assets. |
 | **Input Sanitization** | `sanitizeFilename()` strips path traversal and invalid characters before upload. |
-| **Payload Validation** | Zod schemas validate request body, query, and params via shared middleware. |
+| **Payload Validation** | Zod schemas validate authentication, upload, file-edit, and folder request bodies. |
 | **Access Control (IDOR)** | `file.userId === req.user.id` verified on mutating operations. |
 | **Sharing Authorization** | Three-tier check: owner → public (`isPublic`) → shared (`SharedFile` record). |
 | **Cycle Guard** | Iterative traversal blocks circular folder moves. |
 | **Rate Limiting** | Auth routes: 10 req/15min · Global API: 500 req/15min via `express-rate-limit`. |
-| **XSS Prevention** | Text previews capped at 10KB inside `<pre>`; no `dangerouslySetInnerHTML`. |
+| **File Delivery** | Scoped tickets, live permission checks, authenticated storage, attachment-only active content, nosniff, and sandbox CSP. |
+| **CSRF Defense** | Exact Origin validation for browser mutations; originless cookie requests are rejected. Non-browser bearer clients may omit Origin. |
 | **Cookies** | `httpOnly: true`, `secure: true`, `sameSite: none` for cross-domain auth. |
 
 ---
@@ -215,8 +218,8 @@ flowchart TD
 | **Restore Fallback** | Re-parent to root if parent folder is missing | Prevents orphaned references to deleted directories |
 | **Refresh Tokens** | Bcrypt hash in database with embedded `tokenId` | Database breach does not expose usable refresh tokens; $O(1)$ indexed lookup eliminates CPU-heavy iteration |
 | **401 Handling** | Queue-based Axios interceptor | Prevents multiple concurrent refresh calls via a mutex queue |
-| **Upload Pipeline** | Direct presigned HMAC to Cloudinary | Bypasses server memory; supports chunked large uploads with 0 server RAM |
-| **Upload Verification** | Zero-trust Cloudinary Admin API query | Prevents client-side file size tampering and quota evasion |
+| **Upload Pipeline** | Direct signed uploads to Cloudinary | Transfers file bytes directly from the browser and supports chunked uploads |
+| **Upload Verification** | Fail-closed Cloudinary Admin API query | Confirms asset identity and provider metadata before persistence |
 | **Search & Sort** | PostgreSQL indexes and query parameters | Offloads sorting and filtering from browser runtime |
 | **Breadcrumbs** | Single query with in-memory map | Eliminates sequential N+1 queries per folder level ($O(H)$ resolution) |
 
@@ -228,18 +231,18 @@ flowchart TD
 | :--- | :--- |
 | **Frontend** | React 19, Vite 8, React Router DOM v7, Axios, Tailwind CSS v4 |
 | **Backend** | Node.js, Express v5, Helmet, express-rate-limit |
-| **ORM** | Prisma 7 + `@prisma/adapter-pg` |
+| **ORM** | Prisma 7 + `@prisma/adapter-neon` |
 | **Database** | Neon PostgreSQL |
 | **Storage** | Cloudinary SDK |
 | **Auth** | JSON Web Token, BcryptJS, Google Auth Library |
-| **Validation** | Zod v3 |
+| **Validation** | Zod v4 |
 
 ---
 
 ## 🚀 Local Setup
 
 ### Prerequisites
-- Node.js v18+
+- Node.js v24+
 - Neon PostgreSQL database
 - Cloudinary account
 
@@ -275,18 +278,21 @@ CLOUDINARY_API_KEY="your_api_key"
 CLOUDINARY_API_SECRET="your_api_secret"
 
 CLIENT_URL="http://localhost:5173"
+PUBLIC_API_URL="http://localhost:3000"
+GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
 ```
 
 **`client/.env`**:
 ```env
 VITE_API_URL="http://localhost:3000/api/v1"
+VITE_GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
 ```
 
 ### 3. Database Migration
 
 ```bash
 cd server
-npx prisma db push
+npx prisma migrate deploy
 npx prisma generate
 ```
 
@@ -303,6 +309,23 @@ cd client && npm run dev
 ```
 
 Open `http://localhost:5173` in your browser.
+
+For existing installations, see the [deployment guide](server/PHASE_ONE_ROLLOUT.md)
+for migration history, storage conversion, and CDN invalidation instructions.
+
+### 5. Development Checks
+
+```bash
+cd server
+npm test
+npx prisma validate
+cd ../client
+npm run lint
+npm run build
+```
+
+Server development uses `node --watch`; no nodemon installation is needed.
+Server tests use Node's built-in test runner and PGlite for embedded PostgreSQL migration tests.
 
 ---
 
@@ -338,9 +361,10 @@ Open `http://localhost:5173` in your browser.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/files` | 🔒 Protected | List files (`?folderId`, `?search`, `?sortBy`, `?sortOrder`, `?page`, `?limit`) |
 | `GET` | `/api/v1/files/storage-stats` | 🔒 Protected | Get aggregated storage quota and category breakdown from database |
-| `POST` | `/api/v1/files/sign-upload` | 🔒 Protected | Request HMAC signature for Cloudinary upload |
+| `POST` | `/api/v1/files/sign-upload` | 🔒 Protected | Request signed parameters for a Cloudinary upload |
 | `POST` | `/api/v1/files/confirm-upload` | 🔒 Protected | Confirm upload and save file metadata |
 | `GET` | `/api/v1/files/:id` | 🔒 Protected | Get file by ID |
+| `GET` / `HEAD` | `/api/v1/files/:id/content` | Scoped file ticket | Recheck live owner/recipient/public access and stream protected content |
 | `PATCH` | `/api/v1/files/:id` | 🔒 Protected | Rename file or update properties |
 | `DELETE` | `/api/v1/files/:id` | 🔒 Protected | Move file to Trash |
 | `POST` | `/api/v1/files/batch-trash` | 🔒 Protected | Atomic batch move of multiple files and folders to Trash |

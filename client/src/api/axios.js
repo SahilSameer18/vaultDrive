@@ -5,6 +5,14 @@ const api = axios.create({
   withCredentials: true,
 });
 
+// Non-simple requests plus an exact server-side Origin check protect cookie mutations.
+api.interceptors.request.use((config) => {
+  if (!["get", "head", "options"].includes((config.method || "get").toLowerCase())) {
+    config.headers["X-Vault-Request"] = "1";
+  }
+  return config;
+});
+
 // ─── 401 Refresh Interceptor ────────────────────────────────────────────────
 // On any 401 (access token expired), silently call /auth/refresh, then retry
 // the original request once. If refresh also fails, reject so AuthContext can

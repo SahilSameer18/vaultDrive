@@ -217,12 +217,12 @@ export const deletePermanently = async (req, res, next) => {
       const allFolderIds = await getAllDescendantFolderIds(id, userId);
       const descendantFiles = await prisma.file.findMany({
         where: { folderId: { in: allFolderIds }, userId },
-        select: { id: true, publicId: true, resourceType: true },
+        select: { id: true, publicId: true, resourceType: true, deliveryType: true },
       });
 
       // Destroy all Cloudinary assets in parallel
       await Promise.allSettled(
-        descendantFiles.map((f) => deleteFromCloudinary(f.publicId, f.resourceType))
+        descendantFiles.map((f) => deleteFromCloudinary(f.publicId, f.resourceType, f.deliveryType))
       );
 
       // Hard delete files and folders from PostgreSQL
@@ -250,7 +250,7 @@ export const deletePermanently = async (req, res, next) => {
       }
 
       // Destroy Cloudinary asset
-      await deleteFromCloudinary(file.publicId, file.resourceType);
+      await deleteFromCloudinary(file.publicId, file.resourceType, file.deliveryType);
 
       // Delete DB record
       await prisma.file.delete({ where: { id } });
@@ -272,12 +272,12 @@ export const emptyTrash = async (req, res, next) => {
     // Find all trashed files
     const trashedFiles = await prisma.file.findMany({
       where: { userId, deletedAt: { not: null } },
-      select: { id: true, publicId: true, resourceType: true },
+      select: { id: true, publicId: true, resourceType: true, deliveryType: true },
     });
 
     // Destroy all Cloudinary assets in parallel
     await Promise.allSettled(
-      trashedFiles.map((f) => deleteFromCloudinary(f.publicId, f.resourceType))
+      trashedFiles.map((f) => deleteFromCloudinary(f.publicId, f.resourceType, f.deliveryType))
     );
 
     // Hard delete all trashed files and folders in a transaction

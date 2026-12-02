@@ -26,6 +26,7 @@ import {
 } from "../validators/file.validator.js";
 import validate from "../middlewares/validate.middleware.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
+import { streamOwnedOrSharedFile } from "../controllers/content.controller.js";
 
 const router = Router();
 
@@ -33,6 +34,7 @@ const router = Router();
 router.get("/share/:shareToken", getByShareToken);
 router.get("/share/:shareToken/content", streamSharedFileContent);
 router.head("/share/:shareToken/content", streamSharedFileContent);
+router.get("/:id/content", streamOwnedOrSharedFile);
 
 // All endpoints below require user authentication
 router.use(authenticate);

@@ -7,6 +7,7 @@ export const signUploadSchema = z.object({
     mimeType: z.string().min(1, "Mime type is required"),
     size: z.number().positive("File size must be positive").optional(),
     folderId: z.string().nullable().optional(),
+    purpose: z.enum(["file", "avatar"]).default("file"),
   }),
 });
 

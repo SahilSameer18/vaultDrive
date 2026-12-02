@@ -4,6 +4,8 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { generalLimiter } from "./middlewares/rateLimit.middleware.js";
 import errorMiddleware from "./middlewares/error.middleware.js";
+import protectMutations from "./middlewares/csrf.middleware.js";
+import { protectFileResponses } from "./utils/fileDelivery.js";
 
 const app = express();
 
@@ -62,6 +64,8 @@ app.use(
 
 // General rate limiter applied globally
 app.use(generalLimiter);
+app.use(protectMutations);
+app.use(protectFileResponses);
 
 // Body parsers & Cookie parser
 app.use(express.json({ limit: "10mb" }));

@@ -21,6 +21,7 @@ model User {
   folders       Folder[]
   sharedWithMe  SharedFile[]
   refreshTokens RefreshToken[]
+  pendingUploads PendingUpload[]
   oauthAccounts OAuthAccount[]
   notifications        Notification[] @relation("RecipientNotifications")
   triggeredActions     Notification[] @relation("ActorNotifications")
@@ -46,7 +47,8 @@ model File {
   mimeType    String
   resourceType String     @default("image") // Cloudinary asset resource_type ("image" | "video" | "raw")
   url         String       // Cloudinary secure URL
-  publicId    String       // Cloudinary public_id — vaultDrive/<userId>/<fileId>-<filename>
+  publicId    String       @unique // One database record per storage asset
+  deliveryType String      @default("upload") // Existing assets require the protection migration
   isPublic    Boolean      @default(false)
   shareToken  String?      @unique // random hex token — active until owner revokes
   folderId    String?
@@ -61,6 +63,18 @@ model File {
   @@index([userId])        // fast queries by owner
   @@index([folderId])      // fast queries by folder
   @@index([userId, deletedAt]) // fast filtering for active vs trashed files
+}
+
+model PendingUpload {
+  id          String   @id
+  publicId    String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+  consumedAt  DateTime?
+
+  @@index([expiresAt])
 }
 
 model Folder {

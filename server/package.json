@@ -4,14 +4,24 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon server.js",
+    "test": "node --experimental-test-module-mocks --test test/*.test.js",
+    "storage:protect": "node scripts/protect-storage.js",
+    "uploads:reconcile": "node scripts/reconcile-uploads.js",
+    "dev": "node --watch server.js",
     "start": "node server.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  },
   "dependencies": {
     "@prisma/adapter-neon": "^7.9.1",
     "@prisma/client": "^7.9.1",
@@ -28,7 +38,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14",
+    "@electric-sql/pglite": "^0.4.3",
     "prisma": "^7.9.1"
   }
 }

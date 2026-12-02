@@ -12,12 +12,12 @@ const faqs = [
   {
     id: "01",
     q: "Is VaultDrive completely free to get started?",
-    a: "Yes. Every new account gets free storage right away, no payment card needed. You can organize files into nested folders, upload large files, and share password-protected links from day one."
+    a: "Yes. Every new account gets free storage right away, no payment card needed. You can organize nested folders, upload files, and share public links or grant access to another account."
   },
   {
     id: "02",
-    q: "How do passcode-protected share links work?",
-    a: "When you create a share link, you can turn on a passcode and set your own passphrase. Anyone who opens the link has to enter the correct passcode before the file starts downloading."
+    q: "Who can open a public share link?",
+    a: "Anyone with an active public link can view or download the file without an account. Links do not have passcodes or configurable expiry. Revoke the link to stop future access; previously downloaded copies remain with recipients."
   },
   {
     id: "03",

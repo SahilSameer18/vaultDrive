@@ -6,8 +6,8 @@ export const sanitizeFilename = (filename) => {
   return filename.replace(/[^a-zA-Z0-9.\-]/g, "-");
 };
 
-// Generate Cloudinary presigned upload parameters & HMAC signature for direct client uploads
-export const generateUploadSignature = (userId, fileId, originalFilename, mimeType) => {
+// Sign the exact Cloudinary upload parameters with SHA-256.
+export const generateUploadSignature = (userId, fileId, originalFilename, mimeType, purpose = "file") => {
   const sanitized = sanitizeFilename(originalFilename);
   const timestamp = Math.floor(Date.now() / 1000);
 
@@ -19,17 +19,21 @@ export const generateUploadSignature = (userId, fileId, originalFilename, mimeTy
 
   const filenameWithoutExt = sanitized.replace(/\.[^/.]+$/, "");
   const publicId = isMedia ? `${fileId}-${filenameWithoutExt}` : `${fileId}-${sanitized}`;
-  const folder = `vaultDrive/${userId}`;
+  const folder = purpose === "avatar" ? `vaultAvatars/${userId}` : `vaultDrive/${userId}`;
+  const deliveryType = purpose === "avatar" ? "upload" : "authenticated";
 
   const paramsToSign = {
     folder,
     public_id: publicId,
     timestamp,
+    type: deliveryType,
+    overwrite: false,
   };
 
   const signature = cloudinary.utils.api_sign_request(
     paramsToSign,
-    process.env.CLOUDINARY_API_SECRET
+    process.env.CLOUDINARY_API_SECRET,
+    "sha256"
   );
 
   return {
@@ -39,6 +43,8 @@ export const generateUploadSignature = (userId, fileId, originalFilename, mimeTy
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     folder,
     publicId,
+    deliveryType,
+    overwrite: false,
   };
 };
 
@@ -82,15 +88,17 @@ export const uploadToCloudinary = (buffer, mimetype, userId, fileId, originalFil
 };
 
 // Delete file from Cloudinary using exact publicId and stored resourceType
-export const deleteFromCloudinary = async (publicId, resourceType = "image") => {
+export const deleteFromCloudinary = async (publicId, resourceType = "image", deliveryType = "upload") => {
   try {
     const result = await cloudinary.uploader.destroy(publicId, {
       resource_type: resourceType,
+      type: deliveryType,
+      invalidate: true,
     });
     
-    // Fallback attempt without explicit resource_type if result is not "ok"
-    if (result.result !== "ok") {
-      await cloudinary.uploader.destroy(publicId);
+    // Never retry deletion under a different delivery type.
+    if (!["ok", "not found"].includes(result.result)) {
+      throw new Error("Storage provider did not confirm deletion");
     }
     return result;
   } catch (error) {
@@ -99,29 +107,29 @@ export const deleteFromCloudinary = async (publicId, resourceType = "image") => 
 };
 
 // Fetch and verify resource metadata directly from Cloudinary
-export const getCloudinaryResource = async (publicId, resourceType = "image") => {
-  try {
-    return await cloudinary.api.resource(publicId, {
-      resource_type: resourceType,
-    });
-  } catch (err) {
-    // If not found under specified resourceType, try alternate resource types (raw / video)
-    const alternates = ["image", "video", "raw"].filter((t) => t !== resourceType);
-    for (const altType of alternates) {
-      try {
-        return await cloudinary.api.resource(publicId, {
-          resource_type: altType,
-        });
-      } catch {
-        // Continue fallback attempts
+export const getCloudinaryResource = async (publicId, resourceType = "image", deliveryType = "authenticated") => {
+  for (const type of [resourceType, ...["image", "video", "raw"].filter((t) => t !== resourceType)]) {
+    try {
+      return await cloudinary.api.resource(publicId, { resource_type: type, type: deliveryType });
+    } catch (error) {
+      if (error.http_code !== 404) {
+        throw new ApiError(503, "Unable to verify uploaded asset. Please retry.");
       }
     }
-    // If resource is genuinely 404/not found, rethrow clean error
-    if (err.http_code === 404 || err.message?.toLowerCase().includes("not found")) {
-      throw new ApiError(404, "Asset was not found on Cloudinary storage provider");
-    }
-    // Return null on unexpected non-fatal errors (e.g. temporary API throttling)
-    return null;
   }
+  throw new ApiError(404, "Asset was not found on storage provider");
 };
+
+export function storageDeliveryUrl(file) {
+  if (file.deliveryType !== "authenticated") {
+    // Do not silently route protected delivery around an unfinished legacy migration.
+    throw new ApiError(503, "This file needs the storage protection migration before it can be viewed");
+  }
+  return cloudinary.url(file.publicId, {
+    resource_type: file.resourceType,
+    type: "authenticated",
+    secure: true,
+    sign_url: true,
+  });
+}
 

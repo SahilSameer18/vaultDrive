@@ -39,7 +39,7 @@ export default function CoreBenefits() {
             What's actually different under the hood
           </h2>
           <p className="mt-3 sm:mt-4 text-xs sm:text-base text-vault-muted leading-relaxed max-w-[54ch] apple-body">
-            Uploads go straight to storage, folders nest as deep as you want, and shared links can be locked behind a passcode.
+            Upload directly to storage, organize nested folders, and choose between public links and account-based sharing.
           </p>
         </div>
 
@@ -109,13 +109,13 @@ export default function CoreBenefits() {
                 Share a file without handing over your folder
               </h3>
               <p className="mt-2 text-xs sm:text-sm leading-relaxed text-vault-muted max-w-[60ch]">
-                Send a link, lock it with a passcode, set an expiry, and revoke it whenever you want. Whoever you send it to can download the file without creating an account.
+                Create a public link or grant another account access. You can revoke access later. Public links do not require an account, a passcode, or a configured expiry.
               </p>
             </div>
 
             <div className="flex flex-col sm:items-end gap-2 shrink-0">
               <div className="px-4 py-2 rounded-xl bg-vault-bg/90 border border-white/[0.12] text-xs text-white/80 flex items-center gap-2">
-                <span>Passcode protection</span>
+                <span>Public links or account sharing</span>
               </div>
               <span className="text-[11px] text-vault-muted/70">
                 Revoke access anytime

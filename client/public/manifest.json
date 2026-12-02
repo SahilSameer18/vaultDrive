@@ -1,7 +1,7 @@
 {
   "short_name": "VaultDrive",
   "name": "VaultDrive — Secure Digital Vault",
-  "description": "Upload, organize, and share files with bank-grade security and controlled access.",
+  "description": "Upload, organize, and share files with nested folders and revocable links.",
   "icons": [
     {
       "src": "/favicon.svg",

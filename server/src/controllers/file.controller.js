@@ -1,15 +1,14 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { Readable } from "node:stream";
 import prisma from "../lib/prisma.js";
 import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
 import {
   generateUploadSignature,
-  deleteFromCloudinary,
   getCloudinaryResource,
 } from "../utils/cloudinary.upload.js";
 import { getAllDescendantFolderIds } from "./folder.controller.js";
+import { streamFile } from "../utils/streamFile.js";
 
 const getShareSecret = () => {
   const secret = process.env.SHARE_ACCESS_TOKEN_SECRET;
@@ -75,8 +74,21 @@ export const getSignUpload = async (req, res, next) => {
       userId,
       tempFileId,
       filename,
-      mimeType
+      mimeType,
+      purpose
     );
+
+    if (purpose !== "avatar") {
+      await prisma.pendingUpload.create({
+        data: {
+          id: tempFileId,
+          publicId: `${signParams.folder}/${signParams.publicId}`,
+          userId,
+          // Signatures remain usable for an hour; cleanup waits another hour.
+          expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        },
+      });
+    }
 
     return res.status(200).json(
       new ApiResponse(
@@ -93,7 +105,7 @@ export const getSignUpload = async (req, res, next) => {
 // Confirm completed Cloudinary upload and record file metadata in database
 export const confirmUpload = async (req, res, next) => {
   try {
-    const { name, size, mimeType, resourceType, url, publicId, folderId } = req.body;
+    const { name, mimeType, resourceType, publicId, folderId } = req.body;
     const userId = req.user.id;
 
     // 1. Strict Trust Boundary: Ensure publicId strictly belongs to the user's vault namespace
@@ -102,13 +114,27 @@ export const confirmUpload = async (req, res, next) => {
       throw new ApiError(403, "Invalid public ID: asset namespace does not belong to your vault directory");
     }
 
+    const existingFile = await prisma.file.findUnique({ where: { publicId } });
+    if (existingFile) {
+      if (existingFile.userId !== userId) throw new ApiError(403, "Asset does not belong to your vault");
+      return res.status(200).json(new ApiResponse(200, { file: existingFile }, "Upload already confirmed"));
+    }
+    const pending = await prisma.pendingUpload.findUnique({ where: { publicId } });
+    if (!pending || pending.userId !== userId || pending.consumedAt || pending.expiresAt <= new Date()) {
+      throw new ApiError(409, "Upload signature is missing, consumed, or expired");
+    }
+
     // 2. Strict Trust Boundary: Verify asset directly against Cloudinary storage provider
     const verifiedAsset = await getCloudinaryResource(publicId, resourceType || "image");
     
-    // Extract server-verified metrics (fallback gracefully to req.body only if Cloudinary returned null on non-404)
-    const finalSize = (verifiedAsset && typeof verifiedAsset.bytes === "number") ? verifiedAsset.bytes : size;
-    const finalUrl = (verifiedAsset && verifiedAsset.secure_url) ? verifiedAsset.secure_url : url;
-    const finalResourceType = (verifiedAsset && verifiedAsset.resource_type) ? verifiedAsset.resource_type : (resourceType || "image");
+    if (!verifiedAsset || !Number.isSafeInteger(verifiedAsset.bytes) || verifiedAsset.bytes <= 0 ||
+        verifiedAsset.public_id !== publicId || verifiedAsset.type !== "authenticated" ||
+        !["image", "video", "raw"].includes(verifiedAsset.resource_type) || !verifiedAsset.secure_url) {
+      throw new ApiError(503, "Unable to verify uploaded asset. Please retry.");
+    }
+    const finalSize = verifiedAsset.bytes;
+    const finalUrl = verifiedAsset.secure_url;
+    const finalResourceType = verifiedAsset.resource_type;
 
     // 3. Strict Origin Check: Ensure asset URL originates from Cloudinary
     if (!finalUrl || !finalUrl.startsWith("https://res.cloudinary.com/")) {
@@ -123,8 +149,7 @@ export const confirmUpload = async (req, res, next) => {
     const currentUsedBytes = storageSum._sum.size || 0;
 
     if (currentUsedBytes + (finalSize || 0) > TOTAL_STORAGE_QUOTA_BYTES) {
-      // Clean up orphaned asset from Cloudinary so unconfirmed quota overflow does not linger
-      await deleteFromCloudinary(publicId, finalResourceType).catch(() => {});
+      // Retain the pending record for safe reconciliation; never delete an asset on a retry.
       const usedMB = (currentUsedBytes / (1024 * 1024)).toFixed(1);
       throw new ApiError(
         400,
@@ -142,17 +167,27 @@ export const confirmUpload = async (req, res, next) => {
       }
     }
 
-    const file = await prisma.file.create({
-      data: {
+    const file = await prisma.$transaction(async (tx) => {
+      const consumed = await tx.pendingUpload.updateMany({
+        where: { id: pending.id, userId, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        const completed = await tx.file.findUnique({ where: { publicId } });
+        if (completed?.userId === userId) return completed;
+        throw new ApiError(409, "Upload is no longer available for confirmation");
+      }
+      return tx.file.create({ data: {
         name,
         size: finalSize,
         mimeType,
         resourceType: finalResourceType,
+        deliveryType: "authenticated",
         url: finalUrl,
         publicId,
         userId,
         folderId: folderId || null,
-      },
+      } });
     });
 
     // Check if total user storage has crossed 800 MB (80% of 1 GB quota)
@@ -764,7 +799,7 @@ export const getByShareToken = async (req, res, next) => {
     );
 
     // 2. Return sanitized metadata without raw Cloudinary URL or publicId
-    const { url, publicId, ...safeFile } = file;
+    const { url, publicId, deliveryType, ...safeFile } = file;
     const contentUrl = `/api/v1/files/share/${file.shareToken}/content?access=${accessToken}`;
 
     return res.status(200).json(
@@ -783,7 +818,7 @@ export const getByShareToken = async (req, res, next) => {
 export const streamSharedFileContent = async (req, res, next) => {
   try {
     const { shareToken } = req.params;
-    const { access, action, download } = req.query;
+    const { access } = req.query;
 
     // 1. Token validation (runs identically for both GET and HEAD)
     if (!access) {
@@ -792,7 +827,7 @@ export const streamSharedFileContent = async (req, res, next) => {
 
     let decoded;
     try {
-      decoded = jwt.verify(access, getShareSecret());
+      decoded = jwt.verify(access, getShareSecret(), { algorithms: ["HS256"] });
     } catch {
       throw new ApiError(401, "Access token expired or invalid");
     }
@@ -807,51 +842,7 @@ export const streamSharedFileContent = async (req, res, next) => {
       throw new ApiError(404, "This file is no longer available, revoked, or moved to trash");
     }
 
-    // 3. Security & Caching Headers
-    res.setHeader("Content-Type", file.mimeType || "application/octet-stream");
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
-
-    const isDownload = action === "download" || download === "true";
-    const dispositionType = isDownload ? "attachment" : "inline";
-    const asciiSafeName = file.name.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, '\\"');
-    res.setHeader(
-      "Content-Disposition",
-      `${dispositionType}; filename="${asciiSafeName}"; filename*=UTF-8''${encodeURIComponent(file.name)}`
-    );
-
-    // 4. HEAD request short-circuits here after validation passes
-    if (req.method === "HEAD") {
-      if (file.size) res.setHeader("Content-Length", file.size);
-      return res.status(200).end();
-    }
-
-    // 5. GET streams raw bytes directly from Cloudinary server-side (with Range header support for video/audio seek & buffer)
-    const fetchHeaders = {};
-    if (req.headers.range) {
-      fetchHeaders.range = req.headers.range;
-    }
-
-    const response = await fetch(file.url, { headers: fetchHeaders });
-    if (!response.ok && response.status !== 206) {
-      throw new ApiError(502, "Failed to retrieve asset from storage provider");
-    }
-
-    res.setHeader("Accept-Ranges", "bytes");
-
-    if (response.status === 206) {
-      res.status(206);
-      const contentRange = response.headers.get("content-range");
-      if (contentRange) {
-        res.setHeader("Content-Range", contentRange);
-      }
-    }
-
-    const contentLength = response.headers.get("content-length");
-    if (contentLength) {
-      res.setHeader("Content-Length", contentLength);
-    }
-
-    Readable.fromWeb(response.body).pipe(res);
+    return await streamFile(req, res, file);
   } catch (error) {
     next(error);
   }

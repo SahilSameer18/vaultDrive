@@ -36,8 +36,8 @@ const comparisonRows = [
   {
     capability: "Session Invalidation",
     spec: "Multi-device protection",
-    vaultTitle: "Instant Global Revocation",
-    vaultDesc: "Password changes immediately terminate every active JWT token across all devices",
+    vaultTitle: "Refresh Session Revocation",
+    vaultDesc: "Password changes revoke refresh sessions; existing access tokens remain valid until they expire",
     genericTitle: "Delayed Expiration",
     genericDesc: "Stolen sessions frequently persist until standard TTL expiration (often days)"
   },
@@ -52,8 +52,8 @@ const comparisonRows = [
   {
     capability: "Sharing with Others",
     spec: "Guest file access",
-    vaultTitle: "Passcode-protected links",
-    vaultDesc: "Anyone with the link and passcode can download the file directly, no account needed",
+    vaultTitle: "Revocable public links",
+    vaultDesc: "Anyone with an active public link can download the file without an account; passcodes and custom expiry are not supported",
     genericTitle: "Account required to download",
     genericDesc: "Recipients typically have to sign up for an account before they can download a shared file"
   }

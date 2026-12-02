@@ -25,7 +25,7 @@ export default function LandingFooter() {
               <span className="font-bold text-base tracking-tight text-white">VaultDrive</span>
             </Link>
             <p className="text-xs text-vault-muted leading-relaxed max-w-sm">
-              Private cloud storage with nested folders, passcode-protected share links, and direct uploads to secure storage.
+              Cloud storage with nested folders, revocable share links, account-based sharing, and direct uploads.
             </p>
           </div>
 
@@ -36,7 +36,7 @@ export default function LandingFooter() {
             </p>
             <ul className="space-y-2 text-xs text-vault-muted font-normal">
               <li>Direct-to-Cloud Uploads</li>
-              <li>Passcode-Protected Links</li>
+              <li>Revocable Share Links</li>
               <li>Folder Trash & Restore</li>
               <li>HTTPS Encrypted Transfer</li>
             </ul>

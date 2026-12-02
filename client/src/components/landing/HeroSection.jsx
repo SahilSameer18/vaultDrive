@@ -77,10 +77,10 @@ function CloudUploadIcon({ className = "w-4 h-4" }) {
 }
 
 const sampleFiles = [
-  { id: "1", name: "Tax_Return_2026.pdf", size: "4.2 MB", folder: "financial", type: "doc", date: "Updated 2h ago", status: "Encrypted", statusClass: "border-vault-success/40 bg-vault-success/[0.08] text-vault-success" },
-  { id: "2", name: "Executive_Vault_Keys.png", size: "8.4 MB", folder: "media", type: "image", date: "Updated Yesterday", status: "Passcode Link", statusClass: "border-white/[0.14] bg-white/[0.05] text-white/80" },
+  { id: "1", name: "Tax_Return_2026.pdf", size: "4.2 MB", folder: "financial", type: "doc", date: "Updated 2h ago", status: "Stored", statusClass: "border-vault-success/40 bg-vault-success/[0.08] text-vault-success" },
+  { id: "2", name: "Executive_Vault_Keys.png", size: "8.4 MB", folder: "media", type: "image", date: "Updated Yesterday", status: "Shared Link", statusClass: "border-white/[0.14] bg-white/[0.05] text-white/80" },
   { id: "3", name: "Q3_Strategic_Roadmap.pdf", size: "1.8 MB", folder: "work", type: "doc", date: "Updated 1d ago", status: "Private", statusClass: "border-vault-success/40 bg-vault-success/[0.08] text-vault-success" },
-  { id: "4", name: "Architecture_Archive.zip", size: "128 MB", folder: "work", type: "archive", date: "Updated 3d ago", status: "Shared Link", statusClass: "border-vault-sky/40 bg-vault-sky/[0.08] text-vault-sky" }
+  { id: "4", name: "Architecture_Archive.zip", size: "28 MB", folder: "work", type: "archive", date: "Updated 3d ago", status: "Shared Link", statusClass: "border-vault-sky/40 bg-vault-sky/[0.08] text-vault-sky" }
 ];
 
 export default function HeroSection() {
@@ -105,13 +105,13 @@ export default function HeroSection() {
           <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-bold text-white apple-display">
             Digital vault storage. <br />
             <span className="text-gold-gradient">
-              Built for absolute privacy.
+              Organize. Find. Share.
             </span>
           </h1>
 
           {/* Subtitle */}
           <p className="mt-4 sm:mt-5 text-sm sm:text-base text-vault-muted font-normal max-w-[46ch] apple-body">
-            Nest folders as deep as you need, upload straight to secure cloud storage, and share files behind a passcode — all encrypted in transit.
+            Organize files in nested folders, upload directly to cloud storage, and share a link or grant access to another account. Transfers use HTTPS.
           </p>
 
           {/* Action CTAs: Clean Swiss Buttons */}
@@ -138,11 +138,11 @@ export default function HeroSection() {
             </span>
             <span className="hidden sm:inline text-white/10">•</span>
             <span className="inline-flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-white/30" /> Passcode Protection
+              <span className="w-1.5 h-1.5 rounded-full bg-white/30" /> Revocable Share Links
             </span>
             <span className="hidden sm:inline text-white/10">•</span>
             <span className="inline-flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-white/30" /> Direct HMAC Pipeline
+              <span className="w-1.5 h-1.5 rounded-full bg-white/30" /> Signed Direct Uploads
             </span>
           </div>
 
@@ -169,7 +169,7 @@ export default function HeroSection() {
                     Vault Terminal
                   </span>
                   <span className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/[0.08] text-xs text-emerald-400">
-                    AES-256 Active
+                    Workspace Preview
                   </span>
                 </div>
               </div>
@@ -181,7 +181,7 @@ export default function HeroSection() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search encrypted files..."
+                  placeholder="Search sample files..."
                   className="w-full bg-vault-bg/90 border border-white/[0.08] focus:border-vault-accent/50 rounded-lg pl-8 pr-3 py-1.5 text-xs text-vault-text focus:outline-none placeholder-vault-muted/50 transition-colors"
                 />
               </div>
@@ -193,7 +193,7 @@ export default function HeroSection() {
                 { id: "all", label: "All Items" },
                 { id: "work", label: "Work Archive", hasFolder: true },
                 { id: "financial", label: "Financial Records", hasFolder: true },
-                { id: "media", label: "Encrypted Media", hasFolder: true }
+                { id: "media", label: "Media", hasFolder: true }
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -264,7 +264,7 @@ export default function HeroSection() {
                   </span>
                 </div>
                 <span className="text-vault-success text-xs shrink-0 font-medium ml-2">
-                  Passcode Verified
+                  Sample File
                 </span>
               </div>
             )}
@@ -279,7 +279,7 @@ export default function HeroSection() {
                 <div className="hidden sm:block w-24 h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
                   <div className="w-[73%] h-full bg-gradient-to-r from-vault-accent to-vault-success rounded-full" />
                 </div>
-                <span className="text-vault-success font-semibold text-[11px]">73.4 / 100 GB</span>
+                <span className="text-vault-success font-semibold text-[11px]">Sample workspace</span>
               </div>
             </div>
 

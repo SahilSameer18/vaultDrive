@@ -7,7 +7,7 @@ const SECTIONS = [
   { id: "principle", title: "1. Core Privacy Principle" },
   { id: "collection", title: "2. Information We Collect" },
   { id: "handling", title: "3. How Your Files Are Stored" },
-  { id: "passcodes", title: "4. Passcode & Access Gates" },
+  { id: "sharing", title: "4. Sharing & Access" },
   { id: "rights", title: "5. Your Data, Your Control" },
 ];
 
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-3 text-xs sm:text-sm font-mono text-[var(--color-vault-muted)] flex items-center gap-2">
-            <span>Last updated: August 2026</span>
+            <span>Last updated: December 2026</span>
           </p>
         </div>
 
@@ -158,12 +158,12 @@ export default function PrivacyPage() {
               </div>
             </section>
 
-            <section id="passcodes" className="scroll-mt-28 space-y-3">
+            <section id="sharing" className="scroll-mt-28 space-y-3">
               <h2 className="text-base sm:text-lg font-bold text-[var(--color-vault-text)] flex items-center gap-2">
-                <span className="text-emerald-400 font-mono text-xs">§ 4.0</span> Passcode & Access Gates
+                <span className="text-emerald-400 font-mono text-xs">§ 4.0</span> Sharing & Access
               </h2>
               <p>
-                When you enable passcode protection on a shared file, the file won't be accessible until the recipient enters the correct passcode. Passcode checks are rate-limited to prevent brute-force attempts.
+                Anyone with an active public link can access its file. Public links have no passcode or configurable expiry. You can revoke a link or remove account-based access to stop future requests. Recipients may retain copies they already downloaded. Office previews may send the document URL to Google Viewer.
               </p>
             </section>
 
@@ -172,7 +172,7 @@ export default function PrivacyPage() {
                 <span className="text-emerald-400 font-mono text-xs">§ 5.0</span> Your Data, Your Control
               </h2>
               <p>
-                You control your storage. You can restore items from trash, empty trash, or permanently close your account at any time. Permanently deleting a file removes it from our storage entirely.
+                You can restore items from trash or request permanent deletion through the app. Storage-provider failures may require deletion to be retried. Self-service account closure is not currently available.
               </p>
             </section>
 

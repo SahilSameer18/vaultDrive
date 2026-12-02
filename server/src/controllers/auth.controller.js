@@ -372,21 +372,9 @@ export const googleLogin = async (req, res, next) => {
       });
 
       if (existingUser) {
-        user = existingUser;
-        await prisma.oAuthAccount.create({
-          data: {
-            provider: "google",
-            providerUserId: googleId,
-            userId: user.id,
-          },
-        });
-
-        if (!user.avatarUrl && picture) {
-          user = await prisma.user.update({
-            where: { id: user.id },
-            data: { avatarUrl: picture },
-          });
-        }
+        // Matching an email is not proof that an existing password account is trusted.
+        // Linking requires an explicit authenticated flow; never merge automatically.
+        throw new ApiError(409, "An account with this email already exists. Sign in using its existing method. Google account linking is not enabled.");
       } else {
         // 3. Create new user and OAuth account in a Prisma transaction
         const baseUsername = email

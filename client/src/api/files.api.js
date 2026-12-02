@@ -17,7 +17,7 @@ export const filesApi = {
       purpose: "avatar",
     });
 
-    const { signature, timestamp, apiKey, cloudName, folder, publicId } =
+    const { signature, timestamp, apiKey, cloudName, folder, publicId, deliveryType, overwrite } =
       signRes.data.data;
 
     const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`;
@@ -29,6 +29,8 @@ export const filesApi = {
     formData.append("signature", signature);
     formData.append("folder", folder);
     formData.append("public_id", publicId);
+    formData.append("type", deliveryType);
+    formData.append("overwrite", String(overwrite));
 
     const res = await axios.post(uploadUrl, formData);
     return res.data.secure_url || res.data.url;
@@ -44,7 +46,7 @@ export const filesApi = {
       folderId: folderId || null,
     }, { signal });
 
-    const { signature, timestamp, apiKey, cloudName, folder, publicId } =
+    const { signature, timestamp, apiKey, cloudName, folder, publicId, deliveryType, overwrite } =
       signRes.data.data;
 
     const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`;
@@ -60,6 +62,8 @@ export const filesApi = {
       formData.append("signature", signature);
       formData.append("folder", folder);
       formData.append("public_id", publicId);
+      formData.append("type", deliveryType);
+      formData.append("overwrite", String(overwrite));
 
       const res = await axios.post(uploadUrl, formData, {
         signal,
@@ -93,6 +97,8 @@ export const filesApi = {
         formData.append("signature", signature);
         formData.append("folder", folder);
         formData.append("public_id", publicId);
+        formData.append("type", deliveryType);
+        formData.append("overwrite", String(overwrite));
 
         let chunkRes = null;
         let attempts = 0;

@@ -210,7 +210,7 @@ export default function RegisterPage() {
 
           {/* Status Footer */}
           <div className="text-xs text-vault-muted text-center">
-            Encrypted storage
+            HTTPS file transfers
           </div>
         </div>
 
