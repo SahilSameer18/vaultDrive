@@ -3,18 +3,18 @@ import { Link, useLocation } from "react-router-dom";
 
 // Helper function to build folder hierarchy tree from flat array
 function buildFolderTree(flatFolders = []) {
-  const map = {};
+  const map = new Map();
   const roots = [];
 
   flatFolders.forEach((f) => {
-    map[f.id] = { ...f, children: [] };
+    map.set(f.id, { ...f, children: [] });
   });
 
   flatFolders.forEach((f) => {
-    if (f.parentId && map[f.parentId]) {
-      map[f.parentId].children.push(map[f.id]);
+    if (f.parentId && map.get(f.parentId)) {
+      map.get(f.parentId).children.push(map.get(f.id));
     } else {
-      roots.push(map[f.id]);
+      roots.push(map.get(f.id));
     }
   });
 
@@ -34,12 +34,14 @@ export default function FolderSidebar({ folders = [], onSelectFolder, onRenameFo
     if (activeFolderId && folders.length > 0) {
       const activeFolder = folders.find((f) => f.id === activeFolderId);
       if (activeFolder && activeFolder.parentId) {
+        const parents = new Map(folders.map((folder) => [folder.id, folder.parentId]));
+        const visited = new Set();
         let parentId = activeFolder.parentId;
         const newExpanded = {};
-        while (parentId) {
+        while (parentId && !visited.has(parentId)) {
+          visited.add(parentId);
           newExpanded[parentId] = true;
-          const parent = folders.find((f) => f.id === parentId);
-          parentId = parent ? parent.parentId : null;
+          parentId = parents.get(parentId);
         }
         setExpanded((prev) => ({ ...prev, ...newExpanded }));
       }

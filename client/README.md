@@ -1,16 +1,22 @@
-# React + Vite
+# VaultDrive frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 and Vite 8 client for VaultDrive. See the [project README](../README.md)
+for features, architecture, and API behavior, and the [deployment guide](../docs/DEPLOYMENT.md)
+for hosting and release instructions.
 
-Currently, two official plugins are available:
+Use Node.js 24 or later. Run `npm ci`, copy `.env.example` to `.env`, and configure
+the public API base URL and Google client ID. Start the API, then run `npm run dev`.
+Never put server credentials or JWT secrets in `VITE_` environment variables.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `npm test`: React/DOM, request, session, queue, and content helper regressions.
+- `npm run lint`: source checks.
+- `npm run build`: production files in `dist`.
+- `npm run build:vercel`: Vercel static output and API-derived security headers;
+  requires an HTTPS `VITE_API_URL` ending in `/api/v1`.
+- `npm run test:e2e`: Chromium desktop/mobile journeys with real API routes,
+  disposable PostgreSQL, test storage/Google substitutes, and scoped axe checks.
+  Install Chromium first and build with `VITE_API_URL=http://localhost:3001/api/v1`.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Dashboard and folder routes use the same explorer component. Shared request and
+dialog hooks handle stale data, retry states, focus, and keyboard interactions.
+Tests create only disposable local data and do not require production credentials.

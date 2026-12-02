@@ -54,13 +54,16 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
       if (activeFolderId) {
         let isCurrentOrDescendant = activeFolderId === deletedId;
         if (!isCurrentOrDescendant && allFolders.length > 0) {
-          let curr = allFolders.find((f) => f.id === activeFolderId);
-          while (curr && curr.parentId) {
+          const foldersById = new Map(allFolders.map((folder) => [folder.id, folder]));
+          const visited = new Set();
+          let curr = foldersById.get(activeFolderId);
+          while (curr && curr.parentId && !visited.has(curr.id)) {
+            visited.add(curr.id);
             if (curr.parentId === deletedId) {
               isCurrentOrDescendant = true;
               break;
             }
-            curr = allFolders.find((f) => f.id === curr.parentId);
+            curr = foldersById.get(curr.parentId);
           }
         }
         if (isCurrentOrDescendant) {

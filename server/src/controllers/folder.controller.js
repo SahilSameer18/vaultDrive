@@ -5,20 +5,14 @@ import { withUserLock } from "../utils/userTransaction.js";
 import { trashItems } from "../utils/trash.js";
 
 // Helper function to check if targetParentId is a subfolder/descendant of folderId (prevents circular loops)
-const checkCircularDependency = async (folderId, targetParentId, db) => {
-  const seen = new Set();
-  let currentParentId = targetParentId;
-  while (currentParentId) {
-    if (currentParentId === folderId || seen.has(currentParentId)) {
-      return true; // Cycle detected: target parent is a descendant of folderId
-    }
-    seen.add(currentParentId);
-    const parentFolder = await db.folder.findUnique({
-      where: { id: currentParentId },
-      select: { parentId: true },
-    });
-    if (!parentFolder) break;
-    currentParentId = parentFolder.parentId;
+const checkCircularDependency = async (folderId, targetParentId, userId, db) => {
+  const folders = await db.folder.findMany({ where: { userId }, select: { id: true, parentId: true } });
+  const parents = new Map(folders.map((folder) => [folder.id, folder.parentId]));
+  const seen = new Set([folderId]);
+  let current = targetParentId;
+  while (current) {
+    if (seen.has(current)) return true;
+    seen.add(current); current = parents.get(current);
   }
   return false;
 };
@@ -230,7 +224,7 @@ export const updateFolder = async (req, res, next) => {
             throw new ApiError(404, "Target parent folder not found or in trash");
           }
           // Check if targetParent is a descendant of folder (cycle prevention)
-          const isCycle = await checkCircularDependency(id, targetParentId, tx);
+          const isCycle = await checkCircularDependency(id, targetParentId, userId, tx);
           if (isCycle) {
             throw new ApiError(
               400,

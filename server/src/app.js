@@ -1,3 +1,5 @@
+import prisma from "./lib/prisma.js";
+import { installHealthRoutes } from "./utils/health.js";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -61,6 +63,9 @@ app.use(
     credentials: true,
   })
 );
+
+// Health probes remain available independently of API traffic limits.
+installHealthRoutes(app, prisma);
 
 // General rate limiter applied globally
 app.use(generalLimiter);

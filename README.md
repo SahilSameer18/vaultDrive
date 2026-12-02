@@ -34,7 +34,7 @@ flowchart TD
     %% ─── API GATEKEEPER TIER ───
     subgraph Server ["⚙️ API & GATEKEEPER TIER (Node.js · Express 5)"]
         SEC["<b>Security & Traffic Control</b><br/>Helmet CSP · CORS · Rate Limiters"]
-        AUTH_SVC["<b>Auth & Session Engine</b><br/>Dual JWTs · O(1) Token Lookup · Google OAuth"]
+        AUTH_SVC["<b>Auth & Session Engine</b><br/>Dual JWTs · Indexed Session Lookup · Google OAuth"]
         TREE_SVC["<b>Folder Hierarchy Engine</b><br/>DAG Cycle Guard · O(H) Breadcrumbs"]
         GATEKEEPER["<b>Gatekeeper Streaming Proxy</b><br/>1h Time-Decay JWT · HTTP 206 Byte Ranges"]
         VERIFIER["<b>Zero-Trust Confirm Guard</b><br/>Namespace Isolation · Cloudinary Admin Probe"]
@@ -57,7 +57,7 @@ flowchart TD
     SEC --> GATEKEEPER
     SEC --> VERIFIER
 
-    UPLOADER -.->|Direct Binary Upload · 0 Server RAM| CLOUDINARY
+    UPLOADER -.->|Direct Binary Upload · Bypasses API Upload Buffer| CLOUDINARY
     VERIFIER -->|Verify Real File Bytes| CLOUDINARY
 
     AUTH_SVC --> PRISMA
@@ -105,8 +105,8 @@ flowchart TD
 - **UI Controls**: Items-per-page selector (`10`, `20`, `50`, `100`), page navigation buttons, and a page-size selector that remains available when results fit on one page.
 
 ### 🔐 Authentication & Session Management
-- **Dual-Token System with $O(1)$ Lookup**: 15-minute access tokens and 7-day refresh tokens delivered through HttpOnly cookies. PostgreSQL stores a SHA-256 hash of each complete refresh token; legacy bcrypt hashes upgrade on rotation.
-- **$O(1)$ Indexed Token Resolution**: JWT payload embeds a unique `tokenId`, enabling direct primary-key database lookups on `/auth/refresh` and `/auth/logout` to eliminate $O(N)$ CPU-expensive bcrypt loops across multi-device sessions.
+- **Dual-Token System with Indexed Lookup**: 15-minute access tokens and 7-day refresh tokens delivered through HttpOnly cookies. PostgreSQL stores a SHA-256 hash of each complete refresh token; legacy bcrypt hashes upgrade on rotation.
+- **Indexed Token Resolution**: JWT payload embeds a unique `tokenId`, enabling direct primary-key database lookups on `/auth/refresh` and `/auth/logout` to avoid scanning every active session.
 - **Google OAuth 2.0**: ID token verification via `google-auth-library` with relational `OAuthAccount` schema. Matching emails are never automatically merged into an existing account.
 - **Token Rotation**: Refresh rotation is atomic. The Axios interceptor queues concurrent requests, coordinates browser tabs with Web Locks where available, and clears authentication state when refresh returns `401`. Tokens are not returned in refresh JSON.
 - **Rate Limiting**: Auth endpoints limited to 10 requests per 15 minutes; global API limited to 500 requests per 15 minutes.
@@ -232,7 +232,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Trash Handling** | Soft delete via `deletedAt` timestamp | Prevents accidental data loss and keeps trashed items grouped |
 | **Restore Fallback** | Re-parent to root if parent folder is missing | Prevents orphaned references to deleted directories |
-| **Refresh Tokens** | SHA-256 hash in database with embedded `tokenId` | Database breach does not expose usable refresh tokens; $O(1)$ indexed lookup eliminates CPU-heavy iteration |
+| **Refresh Tokens** | SHA-256 hash in database with embedded `tokenId` | Database breach does not expose usable refresh tokens; direct indexed lookup avoids scanning all session hashes |
 | **401 Handling** | Queue-based Axios interceptor and cross-tab Web Locks | Coordinates refresh attempts and handles expired sessions without leaving stale signed-in UI |
 | **Upload Pipeline** | Direct signed uploads to Cloudinary | Transfers file bytes directly from the browser and supports chunked uploads |
 | **Upload Verification** | Fail-closed Cloudinary Admin API query | Confirms asset identity and provider metadata before persistence |
@@ -258,7 +258,7 @@ flowchart TD
 ## 🚀 Local Setup
 
 ### Prerequisites
-- Node.js v24+
+- Node.js v24+ (development verified with Node.js 24.21.0)
 - Neon PostgreSQL database
 - Cloudinary account
 
@@ -269,8 +269,8 @@ git clone https://github.com/SahilSameer18/vaultDrive.git
 cd vaultDrive
 
 # Install dependencies
-cd server && npm install
-cd ../client && npm install
+cd server && npm ci
+cd ../client && npm ci
 ```
 
 ### 2. Environment Variables
@@ -344,8 +344,33 @@ npm run build
 ```
 
 Server development uses `node --watch`; no nodemon installation is needed.
-Server tests use Node's built-in test runner and PGlite for embedded PostgreSQL migration tests.
+Server tests use Node's built-in test runner, PGlite migration checks, and an isolated PostgreSQL 17 process for real Prisma transactions and query plans. They create and remove temporary test data and never use your configured Neon database.
 Client tests use Node's test runner, jsdom, and Vite module loading to exercise React hooks, dialogs, uploads, and content delivery helpers.
+
+---
+
+## Deployment and Operations
+
+- **Server startup:** required settings are validated before the API accepts traffic. Production requires HTTPS client/API origins and three distinct JWT secrets of at least 32 characters. DNS uses the host configuration.
+- **Health checks:** `GET /health/live` reports process liveness; `GET /health/ready` verifies database access with a bounded probe and returns `503` during shutdown or database failure. These probes are independent of API traffic limits.
+- **Shutdown:** `SIGTERM` and `SIGINT` stop accepting requests, allow active HTTP requests up to 10 seconds to finish, stop scheduled cleanup, and disconnect the database pool. Database queries have a five-second timeout.
+- **Vercel frontend:** set the project root to `client`, supply an HTTPS `VITE_API_URL` ending in `/api/v1`, and use the committed build settings. `npm run build:vercel` produces static output with security headers derived from the configured API origin, including image, media, frame, and API access. It uses the [Vercel Build Output API](https://vercel.com/docs/build-output-api).
+- **Google OAuth:** use matching backend/frontend client IDs, configure the frontend origin in the Google client settings, and keep OAuth secrets out of client environment variables.
+- **Continuous checks:** `.github/workflows/checks.yml` runs tests, lint, production build, Prisma checks, dependency audits, and Chromium desktop/mobile journeys on pushes and pull requests. The workflow retains browser traces only when a check fails.
+
+For installation, migration order, reconciliation, hosting configuration, and smoke checks, see the [deployment guide](docs/DEPLOYMENT.md).
+
+### Browser Regression Checks
+
+```bash
+cd client
+npx playwright install chromium
+# Set VITE_API_URL=http://localhost:3001/api/v1 in this shell, then:
+npm run build
+npm run test:e2e
+```
+
+Browser tests run the built frontend and actual API against a disposable PostgreSQL database. Storage and Google requests use test substitutes. They cover registration, uploads, search, previews, sharing/revocation, trash/restore, folder navigation, dialog accessibility, and viewport bounds. They do not require production credentials. Multiple browser downloads remain subject to the browser's transfer policy.
 
 ---
 

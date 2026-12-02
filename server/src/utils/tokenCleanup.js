@@ -21,7 +21,7 @@ export const cleanupExpiredTokens = async () => {
 
     return result.count;
   } catch (error) {
-    console.error("[AUTH CLEANUP ERROR] Failed to delete expired tokens:", error.message || error);
+    console.error("[AUTH CLEANUP ERROR] Failed to delete expired tokens", { code: error.code || error.name });
     return 0;
   }
 };
