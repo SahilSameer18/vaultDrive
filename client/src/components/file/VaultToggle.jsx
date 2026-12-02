@@ -4,7 +4,7 @@
  */
 export default function VaultToggle({ isPublic, onToggle, disabled = false }) {
   return (
-    <button
+    <button role="switch" aria-checked={isPublic}
       type="button"
       onClick={onToggle}
       disabled={disabled}

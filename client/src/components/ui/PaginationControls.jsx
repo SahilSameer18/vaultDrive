@@ -6,7 +6,7 @@ export default function PaginationControls({
   onPageChange,
   onLimitChange,
 }) {
-  if (totalCount === 0 || totalPages <= 1) return null;
+  if (totalCount === 0) return null;
 
   const startItem = (page - 1) * limit + 1;
   const endItem   = Math.min(page * limit, totalCount);
@@ -26,6 +26,7 @@ export default function PaginationControls({
         <div className="flex items-center gap-2">
           <span className="text-xs text-[var(--theme-text-muted)] font-mono">Per page:</span>
           <select
+            aria-label="Files per page"
             value={limit}
             onChange={(e) => onLimitChange(Number(e.target.value))}
             className="px-2.5 py-1 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text)] font-mono text-xs focus:border-white/30 focus:outline-none cursor-pointer shadow-sm"

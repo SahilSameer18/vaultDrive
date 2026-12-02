@@ -24,7 +24,7 @@ export default function BatchActionBar({
             <span className="flex h-2.5 w-2.5 relative">
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white/40"></span>
             </span>
-            <span className="text-xs sm:text-sm font-bold text-[var(--theme-text)]">
+            <span role="status" className="text-xs sm:text-sm font-bold text-[var(--theme-text)]">
               {totalCount} selected
             </span>
           </div>
@@ -44,7 +44,7 @@ export default function BatchActionBar({
               type="button"
               onClick={onSelectAll}
               className="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium border border-[var(--theme-border)] bg-[var(--theme-surface)] hover:border-white/30 text-[var(--theme-text)] transition-colors cursor-pointer shadow-sm"
-              title={isAllSelected ? "Deselect All Items" : "Select All Items"}
+              aria-pressed={isAllSelected} title={isAllSelected ? "Deselect All Items" : "Select All Items"}
             >
               {isAllSelected ? "Deselect All" : "Select All"}
             </button>
@@ -97,7 +97,7 @@ export default function BatchActionBar({
           {/* Deselect / Cancel Button */}
           <button
             type="button"
-            onClick={onClearSelection}
+            aria-label="Clear selection" onClick={onClearSelection}
             className="w-7 h-7 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 flex items-center justify-center transition-colors cursor-pointer"
             title="Clear Selection (Esc)"
           >

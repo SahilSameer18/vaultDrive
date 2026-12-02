@@ -1,3 +1,4 @@
+import { useDialog } from "./hooks/useDialog";
 import { useState, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Topbar from "./components/layout/Topbar";
@@ -12,7 +13,15 @@ import {
 } from "./utils/uploadQueue";
 
 export default function AppLayout() {
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const drawerProps = useDialog(mobileMenuOpen && !isDesktop, () => setMobileMenuOpen(false), "Navigation");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem("vault:sidebar_collapsed") === "true";
@@ -74,7 +83,6 @@ export default function AppLayout() {
     processUploadBatch(queueItems, currentFolderId, {
       onBatchComplete: (summary) => {
         window.dispatchEvent(new CustomEvent("vault:files-changed"));
-        window.dispatchEvent(new CustomEvent("vault:file-uploaded"));
 
         if (summary.failed === 0) {
           addToast(`All ${summary.completed} files uploaded successfully!`, "success");
@@ -111,14 +119,15 @@ export default function AppLayout() {
             sidebarCollapsed ? "w-[72px]" : "w-64 xl:w-72"
           }`}
         >
-          <Sidebar
+          {isDesktop && <Sidebar
             collapsed={sidebarCollapsed}
             onToggleCollapse={toggleSidebar}
-          />
+          />}
         </div>
 
         {/* Mobile Drawer Overlay (Slide in on mobile toggle) */}
         <div
+          data-dialog-root
           className={`lg:hidden fixed inset-0 z-50 transition-opacity duration-300 ${
             mobileMenuOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
           }`}
@@ -131,11 +140,12 @@ export default function AppLayout() {
 
           {/* Sliding Drawer */}
           <div
+            {...(!isDesktop && mobileMenuOpen ? drawerProps : {})}
             className={`relative w-72 sm:w-80 max-w-[85vw] h-full bg-[var(--theme-surface)] border-r border-[var(--theme-border)] shadow-2xl z-10 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
               mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
             }`}
           >
-            <Sidebar onCloseMobileMenu={() => setMobileMenuOpen(false)} />
+            {!isDesktop && mobileMenuOpen && <Sidebar onCloseMobileMenu={() => setMobileMenuOpen(false)} />}
           </div>
         </div>
 

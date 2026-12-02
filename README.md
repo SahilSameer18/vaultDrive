@@ -96,11 +96,13 @@ flowchart TD
 ### 🔍 Server-Side Search & Multi-Field Sorting
 - **PostgreSQL Search**: Case-insensitive text search using Prisma `contains` (`mode: "insensitive"`).
 - **6 Sorting Modes**: Database-level sorting by `createdAt` (Newest/Oldest), `name` (A–Z / Z–A), and `size` (Largest/Smallest).
+- **Reliable Results**: Obsolete navigation and search requests are cancelled or ignored. Failed requests show an error and retry action instead of an empty vault. Selection is cleared when the displayed results, page, or sort order changes.
 - **Global Search**: Search queries apply across the entire vault regardless of directory depth.
 
 ### 📄 Server-Side Pagination
 - **Database Pagination**: Uses `skip` and `take` query parameters, returning pagination envelopes (`page`, `limit`, `totalCount`, `totalPages`).
-- **UI Controls**: Items-per-page selector (`10`, `20`, `50`, `100`), page navigation buttons, and auto-hiding when content fits on a single page.
+- **Page Consistency**: Changing page size or sorting returns to page one. Refreshing after deletion moves an out-of-range page to the last available page; the page-size control stays available for single-page results.
+- **UI Controls**: Items-per-page selector (`10`, `20`, `50`, `100`), page navigation buttons, and a page-size selector that remains available when results fit on one page.
 
 ### 🔐 Authentication & Session Management
 - **Dual-Token System with $O(1)$ Lookup**: 15-minute access tokens and 7-day refresh tokens delivered through HttpOnly cookies. PostgreSQL stores a SHA-256 hash of each complete refresh token; legacy bcrypt hashes upgrade on rotation.
@@ -125,11 +127,11 @@ flowchart TD
 - **Multi-Item Selection & Floating Batch Action Bar**: Checkbox selection on both files and folders across Grid and List views with active gold ring indicators, dynamic total byte count calculations, and keyboard shortcuts (`Ctrl+A` / `Cmd+A` to Select All, `Esc` to Deselect).
 - **1-Click Batch Operations**:
   - 🗑️ **Atomic Batch Move-to-Trash**: Moves multiple selected files, folders, and recursive descendant subtrees to Trash in a single database transaction (`POST /api/v1/files/batch-trash`).
-  - 📥 **Sequential Batch Download**: Automatically downloads all selected files sequentially with popup-guard pacing.
+  - 📥 **Sequential Batch Download**: Checks and starts selected downloads one at a time, then lets the browser stream attachment bytes without buffering complete files in application memory. Browser settings control simultaneous transfers and multiple-download prompts.
 - **Chunked Uploads**: Slices files ≥10MB into chunks with exponential backoff retries.
 - **Storage Usage Checks**: A per-user database lock serializes reservations and confirmation against the 1 GiB quota. Usage includes active files, Trash, tracked avatars, pending uploads, and deferred avatar cleanup. File uploads require a declared size of at most 100 MiB; confirmation verifies actual bytes against both the reservation and the limit. Up to 20 unconfirmed uploads may be outstanding.
 - **Visibility Toggle**: Switches files between `PRIVATE` and `PUBLIC`.
-- **Drag-and-Drop**: Whole-page drag-and-drop overlay with batch file detection.
+- **Drag-and-Drop**: Whole-page drag-and-drop overlay with batch file detection. Open dialogs own their drop interactions; modal drops never start a second background upload. Batch cancellation completes once all active workers settle, including confirmations that finish during cancellation.
 
 ### 🔔 Sharing & Permissions Management
 - **Authorized File Delivery**: Owner and recipient API responses use 15-minute file tickets instead of raw storage URLs. Each content request rechecks current permissions and the issuing session.
@@ -155,7 +157,8 @@ flowchart TD
 
 ### 👁️ Inline Multi-Format Media & Document Previews
 - **Rich In-Browser Media Previews**: React portal overlays for Images (`.png`, `.jpg`, `.webp`, `.svg`, `.gif`), HTML5 Videos (`.mp4`, `.webm`, `.mov`), and Audio (`.mp3`, `.wav`, `.ogg`).
-- **Document Access**: Embedded PDF previews and downloads for Office documents.
+- **Document Access**: Embedded PDF previews and downloads for Office documents. Document URLs are not automatically sent to external viewer services.
+- **Bounded Text Previews**: Text reads stop at 10 KB and cancel the remaining response. Closing a preview cancels its request; preview and download attempts can refresh an expired file ticket once.
 - **Dark Code & Text Reader**: Syntax-friendly preview for code and text files (`.js`, `.jsx`, `.ts`, `.tsx`, `.html`, `.css`, `.json`, `.txt`, `.md`, `.py`, `.java`).
 
 ### 🏷️ File Renaming with Extension Protection
@@ -191,6 +194,14 @@ flowchart TD
 - **Search Metadata**: Open Graph, Twitter Cards, and Schema.org `SoftwareApplication` structured JSON-LD for rich social share previews.
 - **Search Bot Privacy (`robots.txt`)**: Allows search engines to index public landing pages while explicitly blocking crawlers from private user vaults, folders, and shared file tokens.
 - **PWA Mobile Manifest**: Supports standalone mobile installation with custom golden vault brand favicon and dark `#14161A` theme.
+
+---
+
+## ⌨️ Keyboard and Accessibility
+
+- Dialogs announce their purpose, contain keyboard focus, close with Escape, and restore focus to the opener. Background controls are inert while a dialog is open.
+- File cards support Enter to open and Space to select. Upload queue items support Alt+Up/Down to reorder before uploading. Popover menus support arrow keys and Escape; selection and privacy controls expose their state.
+- Form labels are associated with inputs, errors and notifications are announced, and failed data loads provide retry actions. Desktop and mobile layouts mount only the active sidebar.
 
 ---
 
@@ -334,6 +345,7 @@ npm run build
 
 Server development uses `node --watch`; no nodemon installation is needed.
 Server tests use Node's built-in test runner and PGlite for embedded PostgreSQL migration tests.
+Client tests use Node's test runner, jsdom, and Vite module loading to exercise React hooks, dialogs, uploads, and content delivery helpers.
 
 ---
 

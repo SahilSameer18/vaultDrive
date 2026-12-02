@@ -27,6 +27,8 @@ export function ToastProvider({ children }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
+            role={toast.type === "error" ? "alert" : "status"}
+            aria-atomic="true"
             className={`pointer-events-auto p-3.5 rounded-xl border shadow-2xl backdrop-blur-xl flex items-center justify-between gap-3 text-xs font-mono animate-scale-up apple-mono glass-vibrancy ${
               toast.type === "error"
                 ? "bg-[var(--theme-panel)]/95 border-rose-500/40 text-rose-300 shadow-[0_8px_30px_rgba(244,63,94,0.15)]"

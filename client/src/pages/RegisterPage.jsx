@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "../utils/apiError";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
@@ -140,12 +141,7 @@ export default function RegisterPage() {
       await register(form);
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      const msgs = err.response?.data?.errors;
-      setError(
-        Array.isArray(msgs) && msgs.length > 0
-          ? msgs[0].message
-          : err.response?.data?.message || "Registration failed. Please check input fields."
-      );
+      setError(apiErrorMessage(err, "Registration failed. Please check input fields."));
     } finally {
       setFormLoading(false);
     }
@@ -241,7 +237,7 @@ export default function RegisterPage() {
               </div>
 
               {error && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs">
+                <div id="registerpage-error" role="alert" className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs">
                   {error}
                 </div>
               )}
@@ -249,7 +245,7 @@ export default function RegisterPage() {
               <form onSubmit={handleSubmit} className="space-y-3.5 text-left">
                 {/* Username Input */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-vault-text">
+                  <label htmlFor="register-username" className="block text-xs font-medium text-vault-text">
                     Username
                   </label>
                   <div className="relative flex items-center">
@@ -260,7 +256,7 @@ export default function RegisterPage() {
                       </svg>
                     </span>
                     <input
-                      id="register-username"
+                      id="register-username" aria-invalid={Boolean(error)} aria-describedby={error ? "registerpage-error" : undefined}
                       type="text"
                       name="username"
                       value={form.username}
@@ -275,7 +271,7 @@ export default function RegisterPage() {
 
                 {/* Email Input */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-vault-text">
+                  <label htmlFor="register-email" className="block text-xs font-medium text-vault-text">
                     Email Address
                   </label>
                   <div className="relative flex items-center">
@@ -286,7 +282,7 @@ export default function RegisterPage() {
                       </svg>
                     </span>
                     <input
-                      id="register-email"
+                      id="register-email" aria-invalid={Boolean(error)} aria-describedby={error ? "registerpage-error" : undefined}
                       type="email"
                       name="email"
                       value={form.email}
@@ -301,7 +297,7 @@ export default function RegisterPage() {
 
                 {/* Password Input */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-vault-text">
+                  <label htmlFor="register-password" className="block text-xs font-medium text-vault-text">
                     Master Password
                   </label>
                   <div className="relative flex items-center">
@@ -309,7 +305,7 @@ export default function RegisterPage() {
                       <LockClosedIcon className="w-4 h-4" />
                     </span>
                     <input
-                      id="register-password"
+                      id="register-password" aria-invalid={Boolean(error)} aria-describedby={error ? "registerpage-error" : undefined}
                       type={showPassword ? "text" : "password"}
                       name="password"
                       value={form.password}

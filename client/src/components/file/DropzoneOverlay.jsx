@@ -5,8 +5,10 @@ export default function DropzoneOverlay({ onFileDropped }) {
 
   useEffect(() => {
     let dragCounter = 0;
+    const modalOwnsDrop = () => Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
 
     function handleDragEnter(e) {
+      if (modalOwnsDrop()) { setIsDragging(false); return; }
       e.preventDefault();
       dragCounter++;
       if (e.dataTransfer.types && Array.from(e.dataTransfer.types).includes("Files")) {
@@ -31,6 +33,7 @@ export default function DropzoneOverlay({ onFileDropped }) {
       dragCounter = 0;
       setIsDragging(false);
 
+      if (modalOwnsDrop()) return;
       const files = e.dataTransfer.files;
       if (files && files.length > 0 && onFileDropped) {
         onFileDropped(files);

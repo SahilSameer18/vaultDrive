@@ -32,6 +32,7 @@ export function createQueueItems(fileList) {
  */
 export function processUploadBatch(items, folderId, { onUpdateItem, onBatchComplete }) {
   let isCancelled = false;
+  let finished = false;
   let activeCount = 0;
   let currentIndex = 0;
   const queue = [...items];
@@ -44,7 +45,8 @@ export function processUploadBatch(items, folderId, { onUpdateItem, onBatchCompl
   };
 
   function checkDone() {
-    if (activeCount === 0 && currentIndex >= queue.length) {
+    if (!finished && activeCount === 0 && queue.every((item) => ["COMPLETED", "FAILED", "CANCELLED"].includes(item.status))) {
+      finished = true;
       if (onBatchComplete) {
         onBatchComplete(results);
       }
@@ -82,7 +84,9 @@ export function processUploadBatch(items, folderId, { onUpdateItem, onBatchCompl
             uploadItem.controller.signal
           );
 
-          if (!isCancelled && uploadItem.status === "UPLOADING") {
+          {
+            // Confirmation can succeed just before cancellation; keep that server result.
+            if (uploadItem.status === "CANCELLED") results.cancelled--;
             uploadItem.status = "COMPLETED";
             uploadItem.progress = 100;
             uploadItem.result = res.data?.data;
@@ -106,6 +110,7 @@ export function processUploadBatch(items, folderId, { onUpdateItem, onBatchCompl
         }
       })(item);
     }
+    checkDone();
   }
 
   // Start initial parallel batch

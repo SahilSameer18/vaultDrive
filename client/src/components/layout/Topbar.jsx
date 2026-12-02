@@ -1,3 +1,4 @@
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -14,6 +15,7 @@ export default function Topbar({ onToggleMobileMenu }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const menuRef = useRef(null);
+  useMenuKeyboard(menuRef, profileOpen, setProfileOpen);
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
 
@@ -31,6 +33,7 @@ export default function Topbar({ onToggleMobileMenu }) {
   // Keyboard shortcut (⌘K or Ctrl+K) to focus search bar
   useEffect(() => {
     function handleKeyDown(e) {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (window.innerWidth < 768) {
@@ -91,7 +94,7 @@ export default function Topbar({ onToggleMobileMenu }) {
                   </svg>
                 </span>
                 <input
-                  ref={mobileSearchRef}
+                  aria-label="Search files and folders" ref={mobileSearchRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -163,7 +166,7 @@ export default function Topbar({ onToggleMobileMenu }) {
                   </svg>
                 </span>
                 <input
-                  ref={desktopSearchRef}
+                  aria-label="Search files and folders" ref={desktopSearchRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -187,7 +190,7 @@ export default function Topbar({ onToggleMobileMenu }) {
               </div>
 
               {/* Right: Actions (Mobile Search Button, Notifications, Avatar) */}
-              <div className="flex items-center gap-2 sm:gap-2.5" ref={menuRef}>
+              <div className="flex items-center gap-2 sm:gap-2.5">
                 
                 {/* Mobile Search Icon Trigger */}
                 <button
@@ -209,12 +212,12 @@ export default function Topbar({ onToggleMobileMenu }) {
                 <NotificationDropdown />
 
                 {/* User Avatar Menu Trigger */}
-                <div className="relative">
+                <div className="relative" ref={menuRef}>
                   <button
                     type="button"
                     onClick={() => setProfileOpen((prev) => !prev)}
                     className="flex items-center gap-1.5 p-1 pl-1 pr-1.5 sm:pr-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] hover:border-white/20 transition-all cursor-pointer group"
-                    aria-label="User Account Menu"
+                    aria-expanded={profileOpen} aria-label="User Account Menu"
                   >
                     {/* User Avatar Circle */}
                     <UserAvatar user={user} size="sm" />

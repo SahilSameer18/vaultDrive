@@ -1,3 +1,5 @@
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
+import { useToast } from "../ui/Toast";
 import { useState, useRef, useEffect } from "react";
 import { FileCategoryIcon } from "../../utils/fileIcons";
 import { formatBytes, formatDate } from "../../utils/formatters";
@@ -16,8 +18,10 @@ export default function FileCard({
   onDelete,
   onPreview,
 }) {
+  const { addToast } = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  useMenuKeyboard(menuRef, menuOpen, setMenuOpen);
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -29,10 +33,11 @@ export default function FileCard({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const onDownloadClick = (e) => {
+  const onDownloadClick = async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    handleFileDownload(file.url, file.name);
+    try { await handleFileDownload(file.url, file.name); }
+    catch (error) { addToast(error.message, "error"); }
   };
 
   const handleCardClick = (e) => {
@@ -55,6 +60,12 @@ export default function FileCard({
   if (viewMode === "list") {
     return (
       <div
+        role="group" tabIndex={0} aria-label={file.name}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === " ") { event.preventDefault(); onToggleSelect?.(file.id); }
+          if (event.key === "Enter") { event.preventDefault(); handleCardClick(event); }
+        }}
         onClick={handleCardClick}
         className={`group relative flex items-center justify-between gap-3 sm:gap-4 p-3 rounded-xl border transition-all duration-200 select-none ${
           isSelected
@@ -73,7 +84,7 @@ export default function FileCard({
                 onToggleSelect(file.id);
               }}
               className="p-1 rounded-lg transition-transform shrink-0 cursor-pointer animate-scale-up"
-              title={isSelected ? "Deselect File" : "Select File"}
+              aria-pressed={isSelected} title={isSelected ? "Deselect File" : "Select File"}
             >
               <div
                 className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
@@ -156,9 +167,9 @@ export default function FileCard({
           <div className="relative" ref={menuRef}>
             <button
               type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen} onClick={() => setMenuOpen((prev) => !prev)}
               className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] transition-colors cursor-pointer touch-target-44"
-              title="File Options"
+              aria-expanded={menuOpen} title="File Options"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="5" r="1.5" fill="currentColor" />
@@ -270,7 +281,13 @@ export default function FileCard({
   // ── Grid View Representation ──────────────────────────────────────────────
   return (
     <div
-      onClick={handleCardClick}
+      role="group" tabIndex={0} aria-label={file.name}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === " ") { event.preventDefault(); onToggleSelect?.(file.id); }
+          if (event.key === "Enter") { event.preventDefault(); handleCardClick(event); }
+        }}
+        onClick={handleCardClick}
       className={`group relative p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between select-none ${
         isSelected
           ? "border-[var(--theme-accent)] ring-1 ring-[var(--theme-accent)]/40 bg-[var(--theme-accent)]/[0.05] shadow-[0_4px_24px_rgba(197,160,89,0.12)] -translate-y-0.5"
@@ -289,7 +306,7 @@ export default function FileCard({
                 onToggleSelect(file.id);
               }}
               className="p-1 rounded-lg transition-transform shrink-0 cursor-pointer animate-scale-up"
-              title={isSelected ? "Deselect File" : "Select File"}
+              aria-pressed={isSelected} title={isSelected ? "Deselect File" : "Select File"}
             >
               <div
                 className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
@@ -325,7 +342,7 @@ export default function FileCard({
           <button
             type="button"
             onClick={() => onPreview && onPreview(file)}
-            className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] transition-colors cursor-pointer opacity-70 group-hover:opacity-100 touch-target-44"
+            className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] transition-colors cursor-pointer opacity-70 group-hover:opacity-100 group-focus-within:opacity-100 touch-target-44"
             title="Preview"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
@@ -337,7 +354,7 @@ export default function FileCard({
           <div className="relative" ref={menuRef}>
             <button
               type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen} onClick={() => setMenuOpen((prev) => !prev)}
               className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] transition-colors cursor-pointer touch-target-44"
               title="Options"
             >

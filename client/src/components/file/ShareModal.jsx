@@ -1,3 +1,6 @@
+import RequestError from "../ui/RequestError";
+import { useLatestRequest } from "../../hooks/useLatestRequest";
+import { useDialog } from "../../hooks/useDialog";
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { filesApi } from "../../api/files.api";
@@ -7,34 +10,30 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
   const [shareToken, setShareToken]             = useState(file?.shareToken || null);
   const [targetIdentifier, setTargetIdentifier] = useState("");
   const [sharedUsers, setSharedUsers]           = useState([]);
-  const [loadingUsers, setLoadingUsers]         = useState(false);
+  const { run, cancel, loading: loadingUsers, error: usersError } = useLatestRequest();
   const [loading, setLoading]                   = useState(false);
   const [error, setError]                       = useState("");
   const [success, setSuccess]                   = useState("");
 
-  const fetchSharedUsers = useCallback(async () => {
+  const fetchSharedUsers = useCallback(() => {
     if (!file?.id) return;
-    setLoadingUsers(true);
-    try {
-      const res = await filesApi.getSharedUsers(file.id);
-      setSharedUsers(res.data.data.sharedUsers || []);
-    } catch {
-      // Silently handle if unable to fetch shared users list
-    } finally {
-      setLoadingUsers(false);
-    }
-  }, [file]);
+    return run((signal) => filesApi.getSharedUsers(file.id, { signal }), (res) => setSharedUsers(res.data.data.sharedUsers || []));
+  }, [file, run]);
 
   useEffect(() => {
     if (file) {
       setShareToken(file.shareToken || null);
+      setSharedUsers([]);
       setError("");
       setSuccess("");
       if (isOpen) {
         fetchSharedUsers();
       }
     }
-  }, [file, isOpen, fetchSharedUsers]);
+    return cancel;
+  }, [file, isOpen, fetchSharedUsers, cancel]);
+
+  const dialogProps = useDialog(isOpen, onClose, "Share file");
 
   if (!isOpen || !file) return null;
 
@@ -121,9 +120,10 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer animate-fade-in" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer animate-fade-in" aria-label="Close dialog" onClick={onClose} />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up origin-center">
+      <div {...dialogProps} className="relative w-full max-w-md rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up origin-center">
+        <RequestError message={usersError} onRetry={fetchSharedUsers} />
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--theme-border)] pb-4 mb-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -143,7 +143,7 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
 
           <button
             type="button"
-            onClick={onClose}
+            aria-label="Close dialog" onClick={onClose}
             className="w-7 h-7 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 flex items-center justify-center transition-colors cursor-pointer touch-target-44"
             title="Close"
           >
@@ -153,7 +153,7 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
 
         {/* Feedback Alerts */}
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono apple-mono">
+          <div id="sharemodal-error" role="alert" className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono apple-mono">
             {error}
           </div>
         )}
@@ -195,11 +195,11 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
           <div className="space-y-4">
             {publicUrl ? (
               <div className="space-y-3">
-                <label className="block text-xs font-medium text-[var(--theme-text)]">
+                <label htmlFor="sharemodal-field-1" className="block text-xs font-medium text-[var(--theme-text)]">
                   Share Link
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <input id="sharemodal-field-1" aria-invalid={Boolean(error)} aria-describedby={error ? "sharemodal-error" : undefined}
                     type="text"
                     readOnly
                     value={publicUrl}
@@ -251,11 +251,11 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
           <div className="space-y-5">
             <form onSubmit={handleShareWithUser} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[var(--theme-text)] mb-2">
+                <label htmlFor="sharemodal-field-2" className="block text-xs font-medium text-[var(--theme-text)] mb-2">
                   Share with a specific person
                 </label>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <input
+                  <input id="sharemodal-field-2" aria-invalid={Boolean(error)} aria-describedby={error ? "sharemodal-error" : undefined}
                     type="text"
                     value={targetIdentifier}
                     onChange={(e) => setTargetIdentifier(e.target.value)}
@@ -285,7 +285,7 @@ export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
                 )}
               </div>
 
-              {sharedUsers.length === 0 ? (
+              {!loadingUsers && !usersError && sharedUsers.length === 0 ? (
                 <div className="p-4 rounded-xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-surface)]/40 text-center">
                   <p className="text-xs text-[var(--theme-text-muted)]">Not shared with anyone yet.</p>
                 </div>

@@ -1,4 +1,5 @@
-import { useState, useRef } from "react";
+import { useDialog } from "../../hooks/useDialog";
+import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { formatBytes } from "../../utils/formatters";
 import {
@@ -16,7 +17,9 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
   const fileInputRef = useRef(null);
   const queueControllerRef = useRef(null);
 
-  if (!isOpen) return null;
+  const runId = useRef(0);
+  const closeTimer = useRef(null);
+  useEffect(() => () => { runId.current++; clearTimeout(closeTimer.current); queueControllerRef.current?.cancelAll(); }, []);
 
   const handleFilesSelected = (filesList) => {
     if (!filesList || filesList.length === 0) return;
@@ -41,6 +44,7 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
 
   const handleDrop = (e) => {
     e.preventDefault();
+    e.stopPropagation();
     if (uploading) return;
     handleFilesSelected(e.dataTransfer.files);
   };
@@ -82,19 +86,21 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
     setError("");
     setUploading(true);
 
+    const currentRun = ++runId.current;
     const controller = processUploadBatch(queue, folderId, {
       onUpdateItem: (updatedItem) => {
+        if (runId.current !== currentRun) return;
         setQueue((prev) =>
           prev.map((item) => (item.id === updatedItem.id ? updatedItem : item))
         );
       },
       onBatchComplete: (summary) => {
-        setUploading(false);
         window.dispatchEvent(new CustomEvent("vault:files-changed"));
-        window.dispatchEvent(new CustomEvent("vault:file-uploaded"));
 
+        if (runId.current !== currentRun) return;
+        setUploading(false);
         if (summary.completed > 0 && summary.failed === 0 && summary.cancelled === 0) {
-          setTimeout(() => {
+          closeTimer.current = setTimeout(() => {
             handleClose();
           }, 800);
         }
@@ -108,10 +114,10 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
     if (queueControllerRef.current) {
       queueControllerRef.current.cancelAll();
     }
-    setUploading(false);
   };
 
   const handleClose = () => {
+    runId.current++; clearTimeout(closeTimer.current);
     if (uploading && queueControllerRef.current) {
       queueControllerRef.current.cancelAll();
     }
@@ -121,15 +127,18 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
     onClose();
   };
 
+  const dialogProps = useDialog(isOpen, handleClose, "Upload files");
+  if (!isOpen) return null;
+
   const totalBytes = queue.reduce((acc, curr) => acc + curr.size, 0);
   const completedCount = queue.filter((i) => i.status === "COMPLETED").length;
   const isFinished = queue.length > 0 && queue.every((i) => i.status === "COMPLETED" || i.status === "FAILED" || i.status === "CANCELLED");
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer" onClick={handleClose} />
+    <div onDrop={(event) => { event.preventDefault(); event.stopPropagation(); }} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer" aria-label="Close dialog" onClick={handleClose} />
 
-      <div className="relative w-full max-w-lg rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up">
+      <div {...dialogProps} className="relative w-full max-w-lg rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--theme-border)] pb-4 mb-4">
           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -152,7 +161,7 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
 
           <button
             type="button"
-            onClick={handleClose}
+            aria-label="Close dialog" onClick={handleClose}
             className="w-7 h-7 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <span className="text-xs font-bold">✕</span>
@@ -160,7 +169,7 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono">
+          <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono">
             {error}
           </div>
         )}
@@ -169,6 +178,8 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
         {!uploading && queue.length < MAX_BATCH_FILES && (
           <div
             onDragOver={(e) => e.preventDefault()}
+            role="button" tabIndex={0} aria-label="Choose files to upload"
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileInputRef.current?.click(); } }}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
             className="border-2 border-dashed border-[var(--theme-border)] hover:border-white/30 bg-[var(--theme-surface)]/50 p-6 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer transition-all mb-4 group shadow-inner"
@@ -198,10 +209,19 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
 
         {/* Batch Queue with Live Progress */}
         {queue.length > 0 && (
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-1 mb-4 scrollbar-thin">
+          <div role="list" aria-label="Upload queue" className="space-y-2 max-h-56 overflow-y-auto pr-1 mb-4 scrollbar-thin">
             {queue.map((item, index) => (
               <div
                 key={item.id}
+                role="listitem" tabIndex={0} aria-label={`${item.name}, position ${index + 1} of ${queue.length}`}
+                aria-description="Use Alt plus Up or Down to reorder before uploading."
+                onKeyDown={(event) => {
+                  if (uploading || !event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+                  event.preventDefault();
+                  const target = index + (event.key === "ArrowUp" ? -1 : 1);
+                  if (target < 0 || target >= queue.length) return;
+                  setQueue((prev) => { const next = [...prev]; [next[index], next[target]] = [next[target], next[index]]; return next; });
+                }}
                 draggable={!uploading}
                 onDragStart={(e) => handleItemDragStart(e, index)}
                 onDragOver={(e) => handleItemDragOver(e, index)}
@@ -269,7 +289,7 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
 
                 {/* Live Progress Bar with Champagne Gradient */}
                 {(item.status === "UPLOADING" || item.status === "COMPLETED") && (
-                  <div className="h-1.5 w-full rounded-full bg-[var(--theme-panel)] border border-[var(--theme-border)] overflow-hidden">
+                  <div role="progressbar" aria-label={`Upload progress for ${item.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.progress} className="h-1.5 w-full rounded-full bg-[var(--theme-panel)] border border-[var(--theme-border)] overflow-hidden">
                     <div
                       className={`h-full transition-all duration-200 rounded-full ${
                         item.status === "COMPLETED"
@@ -307,7 +327,7 @@ export default function UploadModal({ isOpen, onClose, folderId = null }) {
             ) : (
               <button
                 type="button"
-                onClick={handleClose}
+                aria-label="Close dialog" onClick={handleClose}
                 className="px-4 py-2 rounded-xl border border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors cursor-pointer"
               >
                 {isFinished ? "Dismiss" : "Cancel"}

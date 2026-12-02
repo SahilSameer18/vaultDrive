@@ -1,3 +1,4 @@
+import { useDialog } from "../../hooks/useDialog";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 
@@ -12,6 +13,8 @@ export default function RenameFolderModal({ isOpen, onClose, folder, onRenameFol
       setError("");
     }
   }, [folder]);
+
+  const dialogProps = useDialog(isOpen, onClose, "Rename folder");
 
   if (!isOpen || !folder) return null;
 
@@ -33,9 +36,9 @@ export default function RenameFolderModal({ isOpen, onClose, folder, onRenameFol
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer" aria-label="Close dialog" onClick={onClose} />
 
-      <div className="relative w-full max-w-sm rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up">
+      <div {...dialogProps} className="relative w-full max-w-sm rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--theme-border)] pb-4 mb-4">
           <div className="flex items-center gap-2.5">
@@ -50,7 +53,7 @@ export default function RenameFolderModal({ isOpen, onClose, folder, onRenameFol
 
           <button
             type="button"
-            onClick={onClose}
+            aria-label="Close dialog" onClick={onClose}
             className="w-7 h-7 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 flex items-center justify-center transition-colors cursor-pointer"
           >
             <span className="text-xs font-bold">✕</span>
@@ -58,23 +61,23 @@ export default function RenameFolderModal({ isOpen, onClose, folder, onRenameFol
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono">
+          <div id="renamefoldermodal-error" role="alert" className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[var(--theme-text)] mb-2">
+            <label htmlFor="renamefoldermodal-field-1" className="block text-xs font-medium text-[var(--theme-text)] mb-2">
               Folder Name
             </label>
-            <input
+            <input id="renamefoldermodal-field-1" aria-invalid={Boolean(error)} aria-describedby={error ? "renamefoldermodal-error" : undefined}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Finance Reports"
               required
-              autoFocus
+
               className="w-full px-4 py-2.5 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-text)] text-sm placeholder:text-[var(--theme-text-muted)]/40 focus:border-white/30 focus:outline-none shadow-inner transition-colors"
             />
           </div>
@@ -82,7 +85,7 @@ export default function RenameFolderModal({ isOpen, onClose, folder, onRenameFol
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              aria-label="Close dialog" onClick={onClose}
               className="px-4 py-2 rounded-xl border border-[var(--theme-border)] text-xs font-medium text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors cursor-pointer"
             >
               Cancel

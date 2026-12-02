@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import { filesApi } from "../api/files.api";
 import { FileCategoryIcon } from "../utils/fileIcons";
@@ -20,54 +21,32 @@ export default function PublicSharePage() {
   const { shareToken } = useParams();
   const [file, setFile] = useState(null);
   const [contentUrl, setContentUrl] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { run, cancel, loading, error } = useLatestRequest();
+  const [downloadError, setDownloadError] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const hasRetriedRef = useRef(false);
 
   const fetchShareMetadata = useCallback(async () => {
-    try {
-      const res = await filesApi.getByShareToken(shareToken);
-      const rawFile = res.data.data.file;
-      const rawContentUrl = res.data.data.contentUrl;
-      const resolvedUrl = resolveContentUrl(rawContentUrl);
-      setFile(rawFile);
-      setContentUrl(resolvedUrl);
-      return resolvedUrl;
-    } catch (err) {
-      setError(err.response?.data?.message || "Public share link is invalid, expired, or has been revoked.");
-      return null;
-    }
-  }, [shareToken]);
-
+    const res = await run((signal) => filesApi.getByShareToken(shareToken, { signal }), (response) => {
+      setFile(response.data.data.file); setContentUrl(resolveContentUrl(response.data.data.contentUrl));
+    });
+    return res ? resolveContentUrl(res.data.data.contentUrl) : null;
+  }, [shareToken, run]);
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      setError(null);
-      await fetchShareMetadata();
-      setLoading(false);
-    })();
-  }, [fetchShareMetadata]);
-
-  // Transparent single-retry token refresher on 401/403 expiration
-  const handleRefreshContentUrl = async () => {
-    if (hasRetriedRef.current) return null;
-    hasRetriedRef.current = true;
-    return await fetchShareMetadata();
-  };
-
+    setFile(null); setContentUrl(""); setPreviewOpen(false); setDownloadError(null);
+    fetchShareMetadata(); return cancel;
+  }, [fetchShareMetadata, cancel]);
+  const handleRefreshContentUrl = fetchShareMetadata;
   const onDownloadClick = async () => {
-    if (!contentUrl || !file) return;
+    if (!contentUrl || !file || downloading) return;
     try {
-      setDownloading(true);
-      await handleFileDownload(contentUrl, file.name);
-    } finally {
-      setTimeout(() => setDownloading(false), 1200);
-    }
+      setDownloading(true); setDownloadError(null);
+      await handleFileDownload(contentUrl, file.name, { refreshUrl: fetchShareMetadata });
+    } catch (err) { setDownloadError(err.message); }
+    finally { setDownloading(false); }
   };
 
-  if (loading) {
+  if (loading && !file) {
     return (
       <VaultLoadingScreen
         message="Loading file…"
@@ -80,6 +59,7 @@ export default function PublicSharePage() {
   return (
     <div className="min-h-screen bg-[var(--theme-bg)] text-[var(--color-vault-text)] font-sans flex flex-col justify-between relative selection:bg-vault-accent/30 selection:text-white overflow-x-hidden">
       
+      {downloadError && <p role="alert" className="p-4 text-rose-300">{downloadError}</p>}
       {/* Background Architectural Canvas */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute inset-0 bg-grid-pattern opacity-30" />

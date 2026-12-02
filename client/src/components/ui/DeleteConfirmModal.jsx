@@ -1,3 +1,4 @@
+import { useDialog } from "../../hooks/useDialog";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -12,16 +13,19 @@ export default function DeleteConfirmModal({
   onConfirm,
 }) {
   const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState(null);
+
+  const dialogProps = useDialog(isOpen, onClose, "Confirm deletion");
 
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
-    setProcessing(true);
+    setProcessing(true); setError(null);
     try {
       await onConfirm();
       onClose();
-    } catch {
-      // Handled by parent toast
+    } catch (error) {
+      setError(error.response?.data?.message || "Unable to delete this item. Please retry.");
     } finally {
       setProcessing(false);
     }
@@ -29,9 +33,10 @@ export default function DeleteConfirmModal({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer animate-fade-in" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer animate-fade-in" aria-label="Close dialog" onClick={onClose} />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up origin-center">
+      <div {...dialogProps} className="relative w-full max-w-md rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up origin-center">
+        {error && <p role="alert" className="mb-3 text-sm text-rose-300">{error}</p>}
         {/* Header */}
         <div className="flex items-center gap-3 border-b border-[var(--theme-border)] pb-4 mb-4">
           <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0 shadow-sm">
@@ -59,7 +64,7 @@ export default function DeleteConfirmModal({
         <div className="flex items-center justify-end gap-2.5">
           <button
             type="button"
-            onClick={onClose}
+            aria-label="Close dialog" onClick={onClose}
             disabled={processing}
             className="px-4 py-2 rounded-xl border border-[var(--theme-border)] text-xs font-medium text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] transition-colors cursor-pointer apple-caption touch-target-44"
           >

@@ -1,3 +1,4 @@
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import FileCard from "./FileCard";
@@ -12,6 +13,7 @@ function FolderItem({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  useMenuKeyboard(menuRef, menuOpen, setMenuOpen);
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -35,6 +37,8 @@ function FolderItem({
 
   return (
     <div
+      onKeyDown={(event) => { if (event.key === " " && event.target === event.currentTarget) { event.preventDefault(); onToggleSelectFolder?.(folder.id); } }}
+      role="group" tabIndex={0} aria-label={folder.name}
       onClick={handleFolderClick}
       className={`group relative flex items-center justify-between p-3 sm:p-3.5 rounded-xl border transition-all duration-200 select-none ${
         isFolderSelected
@@ -53,7 +57,7 @@ function FolderItem({
               onToggleSelectFolder(folder.id);
             }}
             className="p-1 rounded-lg transition-transform shrink-0 cursor-pointer animate-scale-up"
-            title={isFolderSelected ? "Deselect Folder" : "Select Folder"}
+            aria-pressed={isFolderSelected} title={isFolderSelected ? "Deselect Folder" : "Select Folder"}
           >
             <div
               className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
@@ -74,9 +78,7 @@ function FolderItem({
         <Link
           to={isSelectionMode ? "#" : `/folder/${folder.id}`}
           onClick={(e) => {
-            if (isSelectionMode) {
-              e.preventDefault();
-            }
+            if (isSelectionMode) { e.preventDefault(); e.stopPropagation(); onToggleSelectFolder?.(folder.id); }
           }}
           className="flex items-center gap-3 min-w-0 flex-1"
         >
@@ -107,7 +109,7 @@ function FolderItem({
               setMenuOpen((prev) => !prev);
             }}
             className="p-1.5 rounded-lg text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] transition-colors cursor-pointer"
-            title="Folder Options"
+            aria-expanded={menuOpen} title="Folder Options"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
               <circle cx="12" cy="5" r="1.5" fill="currentColor" />

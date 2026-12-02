@@ -1,3 +1,4 @@
+import { useToast } from "../components/ui/Toast";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { filesApi } from "../api/files.api";
@@ -8,6 +9,7 @@ import FilePreviewModal from "../components/file/FilePreviewModal";
 import FileSkeleton from "../components/ui/FileSkeleton";
 
 export default function SharedWithMePage() {
+  const { addToast } = useToast();
   const [sharedFiles, setSharedFiles] = useState([]);
   const [loading, setLoading]         = useState(true);
   const [error, setError]             = useState(null);
@@ -110,7 +112,7 @@ export default function SharedWithMePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleFileDownload(file.url, file.name)}
+                  onClick={() => handleFileDownload(file.url, file.name).catch((error) => addToast(error.message, "error"))}
                   className="p-1.5 text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] rounded-lg transition-colors cursor-pointer"
                   title="Download"
                 >

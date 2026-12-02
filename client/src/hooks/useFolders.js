@@ -1,46 +1,31 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { foldersApi } from "../api/folders.api";
+import { useLatestRequest } from "./useLatestRequest";
 import { useSearch } from "../context/SearchContext";
 
 export function useFolders(currentFolderId = null) {
   const [folders, setFolders]         = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([]);
-  const [loading, setLoading]         = useState(false);
-  const [error, setError]             = useState(null);
+  const { run, cancel, loading, error } = useLatestRequest();
   const { searchQuery, debouncedSearchQuery } = useSearch();
 
+  const scope = JSON.stringify([currentFolderId, debouncedSearchQuery?.trim() || ""]);
+  const [loadedScope, setLoadedScope] = useState(scope);
+
   // Fetch subfolders and ancestor breadcrumbs for current directory
-  const fetchFolders = useCallback(async (targetFolderId = currentFolderId) => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (debouncedSearchQuery) {
-        // Fetch ALL user folders for global search across directories
-        const res = await foldersApi.list(null);
-        setFolders(res.data.data.folders || []);
-      } else if (targetFolderId) {
-        // Fetch subfolder details + breadcrumb path
-        const res = await foldersApi.getById(targetFolderId);
-        setFolders(res.data.data.folder?.children || []);
-        setBreadcrumbs(res.data.data.folder?.breadcrumbs || []);
-      } else {
-        // Fetch root-level folders via list("root")
-        const res = await foldersApi.list("root");
-        setFolders(res.data.data.folders || []);
-        setBreadcrumbs([{ id: null, name: "Home" }]);
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to load folders");
-    } finally {
-      setLoading(false);
+  const fetchFolders = useCallback((targetFolderId = currentFolderId) => run(async (signal) => {
+    if (debouncedSearchQuery?.trim()) {
+      const res = await foldersApi.list(null, { signal });
+      return { folders: res.data.data.folders || [], breadcrumbs: [{ id: null, name: "Search" }] };
     }
-  }, [currentFolderId, debouncedSearchQuery]);
-
-  // Re-fetch whenever debouncedSearchQuery changes
-  useEffect(() => {
-    fetchFolders(currentFolderId);
-  }, [debouncedSearchQuery, fetchFolders, currentFolderId]);
-
+    if (targetFolderId) {
+      const res = await foldersApi.getById(targetFolderId, { signal });
+      return { folders: res.data.data.folder?.children || [], breadcrumbs: res.data.data.folder?.breadcrumbs || [] };
+    }
+    const res = await foldersApi.list("root", { signal });
+    return { folders: res.data.data.folders || [], breadcrumbs: [{ id: null, name: "Home" }] };
+  }, (data) => { setLoadedScope(scope); setFolders(data.folders); setBreadcrumbs(data.breadcrumbs); }), [currentFolderId, debouncedSearchQuery, run, scope]);
+  useEffect(() => { fetchFolders(); return cancel; }, [fetchFolders, cancel]);
 
   // Create new subfolder
   const createFolder = async (name, parentId = currentFolderId) => {
@@ -67,9 +52,9 @@ export function useFolders(currentFolderId = null) {
   };
 
   // Filtered subfolders by global search query
-  const filteredFolders = folders.filter((f) =>
+  const filteredFolders = useMemo(() => (loadedScope === scope ? folders : []).filter((f) =>
     f.name?.toLowerCase().includes((searchQuery || "").toLowerCase().trim())
-  );
+  ), [folders, searchQuery, loadedScope, scope]);
 
   return {
     folders: filteredFolders,

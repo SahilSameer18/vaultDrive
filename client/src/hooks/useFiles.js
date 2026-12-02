@@ -1,60 +1,37 @@
 import { useState, useCallback, useEffect } from "react";
 import { filesApi } from "../api/files.api";
+import { useLatestRequest } from "./useLatestRequest";
 import { useSearch } from "../context/SearchContext";
+
+const EMPTY = [];
 
 export function useFiles(folderId = null) {
   const [files, setFiles]         = useState([]);
-  const [loading, setLoading]     = useState(false);
-  const [error, setError]         = useState(null);
-  const [sortBy, setSortBy]       = useState("createdAt");
-  const [sortOrder, setSortOrder] = useState("desc");
-  const [page, setPage]           = useState(1);
-  const [limit, setLimit]         = useState(20);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 20,
-    totalCount: 0,
-    totalPages: 1,
-  });
   const { debouncedSearchQuery } = useSearch();
-
-  // Fetch files inside current folder with server-side search, sorting, and pagination
-  const fetchFiles = useCallback(async (targetFolderId = folderId) => {
-    setLoading(true);
-    setError(null);
-    try {
-      // If debouncedSearchQuery is present, query whole vault (null folderId)
-      const param = debouncedSearchQuery ? null : (targetFolderId || "root");
-      const queryParams = {
-        search: debouncedSearchQuery?.trim() || undefined,
-        sortBy,
-        sortOrder,
-        page,
-        limit,
-      };
-      const res = await filesApi.list(param, queryParams);
-      setFiles(res.data.data.files || []);
-      if (res.data.data.pagination) {
-        setPagination(res.data.data.pagination);
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to load files");
-    } finally {
-      setLoading(false);
-    }
-  }, [folderId, debouncedSearchQuery, sortBy, sortOrder, page, limit]);
-
-  // Reset page to 1 whenever folderId or debouncedSearchQuery changes
-  useEffect(() => {
-    setPage(1);
-  }, [folderId, debouncedSearchQuery]);
-
-  // Re-fetch whenever dependencies change
-  useEffect(() => {
-    fetchFiles(folderId);
-  }, [debouncedSearchQuery, sortBy, sortOrder, page, limit, fetchFiles, folderId]);
-
-
+  const scope = JSON.stringify([folderId, debouncedSearchQuery?.trim() || ""]);
+  const [loadedScope, setLoadedScope] = useState(scope);
+  const [query, setQuery] = useState({ scope, page: 1, limit: 20, sortBy: "createdAt", sortOrder: "desc" });
+  const { limit, sortBy, sortOrder } = query;
+  const page = query.scope === scope ? query.page : 1;
+  const setPage = useCallback((value) => setQuery((prev) => ({ ...prev, scope, page: value })), [scope]);
+  const setLimit = (value) => setQuery((prev) => ({ ...prev, scope, limit: value, page: 1 }));
+  const setSortBy = (value) => setQuery((prev) => ({ ...prev, scope, sortBy: value, page: 1 }));
+  const setSortOrder = (value) => setQuery((prev) => ({ ...prev, scope, sortOrder: value, page: 1 }));
+  const [pagination, setPagination] = useState({ page: 1, limit: 20, totalCount: 0, totalPages: 1 });
+  const { run, cancel, loading, error } = useLatestRequest();
+  const fetchFiles = useCallback((targetFolderId = folderId) => run(
+    (signal) => filesApi.list(debouncedSearchQuery?.trim() ? null : (targetFolderId || "root"), {
+      search: debouncedSearchQuery?.trim() || undefined, sortBy, sortOrder, page, limit,
+    }, { signal }),
+    (res) => {
+      const data = res.data.data;
+      const lastPage = Math.max(1, data.pagination?.totalPages || 1);
+      if (page > lastPage) { setPage(lastPage); return; }
+      setLoadedScope(scope); setFiles(data.files || []);
+      if (data.pagination) setPagination(data.pagination);
+    },
+  ), [folderId, debouncedSearchQuery, sortBy, sortOrder, page, limit, setPage, run, scope]);
+  useEffect(() => { fetchFiles(); return cancel; }, [fetchFiles, cancel]);
 
   // Upload file directly to Cloudinary with signature & progress
   const uploadFile = async (file, currentFolderId = folderId, onProgress) => {
@@ -100,7 +77,6 @@ export function useFiles(folderId = null) {
   // Delete file
   const deleteFile = async (fileId) => {
     await filesApi.delete(fileId);
-    setFiles((prev) => prev.filter((f) => f.id !== fileId));
   };
 
   // Rename file
@@ -121,7 +97,7 @@ export function useFiles(folderId = null) {
   };
 
   return {
-    files,
+    files: loadedScope === scope ? files : EMPTY,
     loading,
     error,
     sortBy,

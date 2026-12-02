@@ -1,3 +1,4 @@
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
 import { useState, useRef, useEffect } from "react";
 
 const SORT_OPTIONS = [
@@ -12,6 +13,7 @@ const SORT_OPTIONS = [
 export default function FileSortDropdown({ sortBy, sortOrder, onChangeSort }) {
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef(null);
+  useMenuKeyboard(dropdownRef, open, setOpen);
 
   const currentOption =
     SORT_OPTIONS.find(
@@ -37,6 +39,7 @@ export default function FileSortDropdown({ sortBy, sortOrder, onChangeSort }) {
     <div className="relative" ref={dropdownRef}>
       <button
         type="button"
+        aria-expanded={open} aria-label="Sort files"
         onClick={() => setOpen((prev) => !prev)}
         className="px-3 py-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] text-xs font-semibold text-[var(--theme-text)] hover:border-white/30 transition-all flex items-center gap-2 cursor-pointer select-none shadow-sm"
         title="Sort Assets"

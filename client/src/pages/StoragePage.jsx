@@ -1,3 +1,6 @@
+import RequestError from "../components/ui/RequestError";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { useCallback } from "react";
 import { useState, useEffect } from "react";
 import { filesApi } from "../api/files.api";
 import { useAuth } from "../context/AuthContext";
@@ -81,23 +84,12 @@ function StorageSkeleton() {
 export default function StoragePage() {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { run, cancel, loading, error } = useLatestRequest();
 
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      const res = await filesApi.getStorageStats();
-      setStats(res.data.data);
-    } catch {
-      // Fallback
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStats();
-  }, []);
+  const fetchStats = useCallback(() => run((signal) => filesApi.getStorageStats({ signal }), (res) => setStats(res.data.data)), [run]);
+  useEffect(() => { fetchStats(); return cancel; }, [fetchStats, cancel]);
+  if (loading && !stats) return <StorageSkeleton />;
+  if (error && !stats) return <RequestError message={error} onRetry={fetchStats} />;
 
   const totalQuota = stats?.totalQuotaBytes || 1024 * 1024 * 1024;
   const totalUsed = stats?.totalBytes || 0;
@@ -135,6 +127,7 @@ export default function StoragePage() {
 
   return (
     <div className="space-y-8 fade-in select-none pb-12">
+      <RequestError message={error} onRetry={fetchStats} />
       
       {/* ── Top Header ────────────────────────────────────────────────────── */}
       <div className="border-b border-[var(--theme-border)] pb-5">

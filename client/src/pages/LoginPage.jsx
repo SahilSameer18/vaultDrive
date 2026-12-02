@@ -218,7 +218,7 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs">
+                <div id="loginpage-error" role="alert" className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs">
                   {error}
                 </div>
               )}
@@ -226,7 +226,7 @@ export default function LoginPage() {
               <form onSubmit={handleSubmit} className="space-y-3.5 text-left">
                 {/* Identifier Input */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-vault-text">
+                  <label htmlFor="login-identifier" className="block text-xs font-medium text-vault-text">
                     Email Address or Username
                   </label>
                   <div className="relative flex items-center">
@@ -237,7 +237,7 @@ export default function LoginPage() {
                       </svg>
                     </span>
                     <input
-                      id="login-identifier"
+                      id="login-identifier" aria-invalid={Boolean(error)} aria-describedby={error ? "loginpage-error" : undefined}
                       type="text"
                       name="identifier"
                       value={form.identifier}
@@ -252,7 +252,7 @@ export default function LoginPage() {
 
                 {/* Password Input */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-vault-text">
+                  <label htmlFor="login-password" className="block text-xs font-medium text-vault-text">
                     Password
                   </label>
                   <div className="relative flex items-center">
@@ -260,7 +260,7 @@ export default function LoginPage() {
                       <LockClosedIcon className="w-4 h-4" />
                     </span>
                     <input
-                      id="login-password"
+                      id="login-password" aria-invalid={Boolean(error)} aria-describedby={error ? "loginpage-error" : undefined}
                       type={showPassword ? "text" : "password"}
                       name="password"
                       value={form.password}

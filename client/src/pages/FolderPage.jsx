@@ -1,3 +1,4 @@
+import RequestError from "../components/ui/RequestError";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { useFolders } from "../hooks/useFolders";
@@ -39,8 +40,8 @@ export default function FolderPage() {
   const [isBatchTrashOpen, setIsBatchTrashOpen]     = useState(false);
   const [isBatchProcessing, setIsBatchProcessing]   = useState(false);
 
-  const { folders, breadcrumbs, loading: foldersLoading, fetchFolders, createFolder, renameFolder, deleteFolder } = useFolders(folderId);
-  const { files, loading: filesLoading, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState } = useFiles(folderId);
+  const { folders, breadcrumbs, loading: foldersLoading, error: foldersError, fetchFolders, createFolder, renameFolder, deleteFolder } = useFolders(folderId);
+  const { files, loading: filesLoading, error: filesError, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState } = useFiles(folderId);
 
   useEffect(() => {
     const handleUploadEvent = () => {
@@ -49,10 +50,8 @@ export default function FolderPage() {
     };
 
     window.addEventListener("vault:files-changed", handleUploadEvent);
-    window.addEventListener("vault:file-uploaded", handleUploadEvent);
     return () => {
       window.removeEventListener("vault:files-changed", handleUploadEvent);
-      window.removeEventListener("vault:file-uploaded", handleUploadEvent);
     };
   }, [folderId, fetchFolders, fetchFiles]);
 
@@ -61,6 +60,10 @@ export default function FolderPage() {
     setSelectedFileIds(new Set());
     setSelectedFolderIds(new Set());
   }, [folderId]);
+
+  useEffect(() => {
+    setSelectedFileIds(new Set()); setSelectedFolderIds(new Set());
+  }, [page, limit, sortBy, sortOrder, files, folders]);
 
   // Total size of selected files
   const totalSelectedSize = useMemo(() => {
@@ -115,8 +118,9 @@ export default function FolderPage() {
   // Keyboard ergonomics: Ctrl+A / Cmd+A to select all, Esc to deselect
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]') || document.activeElement?.isContentEditable) return;
       const activeTag = document.activeElement?.tagName?.toLowerCase();
-      if (activeTag === "input" || activeTag === "textarea") return;
+      if (activeTag === "input" || activeTag === "textarea" || activeTag === "select") return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
         if (files.length > 0 || folders.length > 0) {
@@ -136,18 +140,17 @@ export default function FolderPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [files, folders, selectedFileIds, selectedFolderIds, handleClearSelection]);
 
-  // Batch Download
+  // Native downloads avoid buffering files in application memory. Admission is sequential.
   const handleBatchDownload = async () => {
-    const targetFiles = files.filter((f) => selectedFileIds.has(f.id));
-    if (targetFiles.length === 0) return;
-
-    addToast(`Starting download for ${targetFiles.length} file(s)...`, "info");
-    for (let i = 0; i < targetFiles.length; i++) {
-      const f = targetFiles[i];
-      setTimeout(() => {
-        handleFileDownload(f.url, f.name);
-      }, i * 350);
-    }
+    if (isBatchProcessing) return;
+    setIsBatchProcessing(true);
+    try {
+      for (const file of files.filter((item) => selectedFileIds.has(item.id))) {
+        await handleFileDownload(file.url, file.name);
+      }
+      addToast("Download requests sent to your browser", "info");
+    } catch (err) { addToast(err.message || "Unable to start download", "error"); }
+    finally { setIsBatchProcessing(false); }
   };
 
   // Batch Trash
@@ -157,6 +160,7 @@ export default function FolderPage() {
       const fileIdsArray = Array.from(selectedFileIds);
       const folderIdsArray = Array.from(selectedFolderIds);
 
+      if (fileIdsArray.length + folderIdsArray.length > 100) throw new Error("Select at most 100 items for one Trash operation.");
       await filesApi.batchTrash(fileIdsArray, folderIdsArray);
       const totalCount = fileIdsArray.length + folderIdsArray.length;
       addToast(`Moved ${totalCount} item(s) to Trash`, "info");
@@ -165,8 +169,9 @@ export default function FolderPage() {
       setIsBatchTrashOpen(false);
       window.dispatchEvent(new CustomEvent("vault:files-changed"));
     } catch (err) {
-      const msg = err.response?.data?.message || "Failed to move items to Trash";
+      const msg = err.response?.data?.message || err.message || "Failed to move items to Trash";
       addToast(msg, "error");
+      throw err;
     } finally {
       setIsBatchProcessing(false);
     }
@@ -230,16 +235,18 @@ export default function FolderPage() {
         await deleteFile(deleteTarget.item.id);
         addToast("File moved to Trash", "info");
         window.dispatchEvent(new CustomEvent("vault:files-changed"));
-      } catch {
+      } catch (error) {
         addToast("Failed to move file to Trash", "error");
+        throw error;
       }
     } else if (deleteTarget.type === "folder") {
       try {
         await deleteFolder(deleteTarget.item.id);
         addToast(`Folder "${deleteTarget.item.name}" moved to Trash`, "info");
         window.dispatchEvent(new CustomEvent("vault:files-changed"));
-      } catch {
+      } catch (error) {
         addToast("Failed to move folder to Trash", "error");
+        throw error;
       }
     }
   };
@@ -335,6 +342,7 @@ export default function FolderPage() {
       </div>
 
       {/* ── Main View State ──────────────────────────────────────────────── */}
+      <RequestError message={filesError || foldersError} onRetry={() => { fetchFiles(); fetchFolders(); }} />
       {isLoading ? (
         <FileSkeleton count={limit || 8} viewMode={viewMode} />
       ) : hasItems ? (
@@ -358,7 +366,7 @@ export default function FolderPage() {
           onDeleteFolder={(folder) => setDeleteTarget({ type: "folder", item: folder })}
           onPreviewFile={(file) => setPreviewFile(file)}
         />
-      ) : (
+      ) : filesError || foldersError ? null : (
         <div className="min-h-[400px] rounded-2xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-panel)]/30 flex flex-col items-center justify-center p-8 text-center">
           <div className="w-16 h-16 rounded-2xl bg-[var(--theme-surface)] border border-[var(--theme-accent)]/30 shadow-[0_0_40px_rgba(197,160,89,0.15)] flex items-center justify-center mb-4">
             <svg className="w-8 h-8 text-[var(--theme-accent)]" viewBox="0 0 24 24" fill="none">

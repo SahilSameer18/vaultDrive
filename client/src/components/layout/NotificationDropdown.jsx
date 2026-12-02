@@ -1,4 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
+import { useLatestRequest } from "../../hooks/useLatestRequest";
+import RequestError from "../ui/RequestError";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { notificationsApi } from "../../api/notifications.api";
 import { filesApi } from "../../api/files.api";
@@ -12,17 +15,12 @@ export default function NotificationDropdown() {
   const [previewFile, setPreviewFile]     = useState(null);
   const dropdownRef                       = useRef(null);
   const navigate                          = useNavigate();
+  useMenuKeyboard(dropdownRef, open, setOpen);
+  const { run, cancel, loading, error } = useLatestRequest();
 
-  const fetchNotifications = async () => {
-    try {
-      const res = await notificationsApi.getNotifications();
-      const { notifications: list, unreadCount: count } = res.data.data;
-      setNotifications(list || []);
-      setUnreadCount(count || 0);
-    } catch {
-      // Silently handle notification fetch failures
-    }
-  };
+  const fetchNotifications = useCallback(() => run(() => notificationsApi.getNotifications(), (res) => {
+    setNotifications(res.data.data.notifications || []); setUnreadCount(res.data.data.unreadCount || 0);
+  }), [run]);
 
   // Fetch on mount and sync smartly (tab focus, local share actions, and gentle 15s interval when tab is visible)
   useEffect(() => {
@@ -44,11 +42,11 @@ export default function NotificationDropdown() {
     window.addEventListener("vault:notifications-changed", handleSync);
 
     return () => {
-      clearInterval(interval);
+      cancel(); clearInterval(interval);
       window.removeEventListener("focus", handleSync);
       window.removeEventListener("vault:notifications-changed", handleSync);
     };
-  }, []);
+  }, [fetchNotifications, cancel]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -128,7 +126,7 @@ export default function NotificationDropdown() {
       {/* Bell Trigger Button */}
       <button
         type="button"
-        onClick={handleToggle}
+        aria-expanded={open} onClick={handleToggle}
         className="relative p-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:border-white/20 transition-all cursor-pointer shadow-sm group"
         aria-label="Notifications"
         title="View Notifications"
@@ -178,9 +176,11 @@ export default function NotificationDropdown() {
             )}
           </div>
 
+          <RequestError message={error} onRetry={fetchNotifications} />
+          {loading && <p role="status" className="p-3 text-sm">Loading notifications...</p>}
           {/* Notifications List */}
           <div className="max-h-80 overflow-y-auto space-y-2 pr-1 scrollbar-thin">
-            {notifications.length === 0 ? (
+            {!loading && !error && notifications.length === 0 ? (
               <div className="py-8 text-center space-y-2.5">
                 <div className="w-11 h-11 rounded-2xl bg-[var(--theme-panel)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--color-vault-muted)] mx-auto shadow-inner">
                   <svg className="w-5 h-5 opacity-60" viewBox="0 0 24 24" fill="none">
@@ -199,7 +199,8 @@ export default function NotificationDropdown() {
             ) : (
               notifications.map((n) => (
                 <div
-                  key={n.id}
+                  key={n.id} data-menu-item role="group" tabIndex={0}
+                  onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); handleNotificationClick(n); } }}
                   onClick={() => handleNotificationClick(n)}
                   className={`group p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 relative ${
                     n.isRead

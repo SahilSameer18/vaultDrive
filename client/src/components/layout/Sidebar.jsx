@@ -1,3 +1,5 @@
+import RequestError from "../ui/RequestError";
+import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { useState, useEffect, useCallback } from "react";
 import { NavLink, useLocation, Link, useNavigate } from "react-router-dom";
 import { filesApi } from "../../api/files.api";
@@ -17,36 +19,21 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [allFolders, setAllFolders] = useState([]);
   const [totalStorageBytes, setTotalStorageBytes] = useState(0);
+  const { run, cancel, error } = useLatestRequest();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const loadStatsAndFolders = useCallback(async () => {
-    try {
-      // 1. Fetch user directory tree
-      const folderRes = await foldersApi.list(null);
-      setAllFolders(folderRes.data.data.folders || []);
-
-      // 2. Fetch lightweight aggregated storage stats from database
-      const statsRes = await filesApi.getStorageStats();
-      const statsData = statsRes.data.data;
-      setTotalStorageBytes(statsData.totalBytes || 0);
-    } catch {
-      // Fallback
-    }
-  }, []);
-
+  const loadStatsAndFolders = useCallback(() => run(async (signal) => Promise.all([
+    foldersApi.list(null, { signal }), filesApi.getStorageStats({ signal }),
+  ]), ([folderRes, statsRes]) => {
+    setAllFolders(folderRes.data.data.folders || []);
+    setTotalStorageBytes(statsRes.data.data.totalBytes);
+  }), [run]);
   useEffect(() => {
     loadStatsAndFolders();
-
-    // Listen for file and folder changes to refresh directory tree and storage bar
     window.addEventListener("vault:files-changed", loadStatsAndFolders);
-    window.addEventListener("vault:file-uploaded", loadStatsAndFolders);
-
-    return () => {
-      window.removeEventListener("vault:files-changed", loadStatsAndFolders);
-      window.removeEventListener("vault:file-uploaded", loadStatsAndFolders);
-    };
-  }, [loadStatsAndFolders]);
+    return () => { cancel(); window.removeEventListener("vault:files-changed", loadStatsAndFolders); };
+  }, [loadStatsAndFolders, cancel]);
 
   const handleRenameSubmit = async (folderId, newName) => {
     await foldersApi.update(folderId, { name: newName });
@@ -93,6 +80,7 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
   return (
     <aside className="h-full w-full select-none flex flex-col justify-between border-r border-[var(--theme-border)] bg-[var(--theme-surface)] overflow-hidden">
       
+      <RequestError message={error} onRetry={loadStatsAndFolders} />
       {/* ── Top Section: Nav Links & Folder Tree ───────────────────────── */}
       <div className={`space-y-4 overflow-y-auto flex-1 scrollbar-thin ${collapsed ? "p-2 sm:p-2.5" : "p-3 sm:p-4"}`}>
         

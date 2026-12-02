@@ -1,3 +1,5 @@
+import { fetchContent, readTextPreview } from "../../utils/content";
+import { useDialog } from "../../hooks/useDialog";
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { formatBytes, formatDate } from "../../utils/formatters";
@@ -39,64 +41,41 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
   const [textContent, setTextContent] = useState("");
   const [loadingText, setLoadingText] = useState(false);
   const [mediaError, setMediaError] = useState(false);
+  const [resolved, setResolved] = useState(null);
+  const [downloadError, setDownloadError] = useState(null);
+  const contentUrl = resolved && resolved.original === file?.url ? resolved.url : file?.url;
 
   const category = file ? inferCategory(file.name, file.mimeType) : "file";
-  const isGatekeeperUrl = Boolean(file?.url && (file.url.includes("/share/") || file.url.includes("/content")));
 
   useEffect(() => {
     setMediaError(false);
+    setDownloadError(null);
   }, [file?.url]);
 
-  useEffect(() => {
-    function handleKeyDown(e) {
-      if (e.key === "Escape" && isOpen) {
-        onClose && onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
+  const handleDownload = async () => {
+    try { setDownloadError(null); await handleFileDownload(contentUrl, file.name, { refreshUrl: onRefreshUrl }); }
+    catch (error) { setDownloadError(error.message); }
+  };
   const handleMediaError = useCallback(async () => {
-    if (!file?.url) return;
+    if (!contentUrl) return;
     try {
-      const check = await fetch(file.url, { method: "HEAD" });
-      if (check.status === 401 || check.status === 403) {
-        if (onRefreshUrl) {
-          const refreshed = await onRefreshUrl();
-          if (refreshed) {
-            setMediaError(false);
-            return;
-          }
-        }
-      }
-      setMediaError(true);
-    } catch {
-      setMediaError(true);
-    }
-  }, [file, onRefreshUrl]);
-
+      const checked = await fetchContent(contentUrl, { method: "HEAD", refreshUrl: onRefreshUrl });
+      if (checked.url !== contentUrl) { setResolved({ original: file.url, url: checked.url }); setMediaError(false); }
+      else setMediaError(true);
+    } catch { setMediaError(true); }
+  }, [contentUrl, file, onRefreshUrl]);
   useEffect(() => {
-    if (file && (category === "code" || file.mimeType?.includes("text") || file.mimeType?.includes("json"))) {
-      setLoadingText(true);
-      fetch(file.url)
-        .then((res) => {
-          if (res.status === 401 || res.status === 403) {
-            handleMediaError();
-            throw new Error("Unauthorized or expired");
-          }
-          return res.text();
-        })
-        .then((data) => {
-          setTextContent(data.slice(0, 10000));
-          setLoadingText(false);
-        })
-        .catch(() => {
-          setTextContent("Unable to load text preview.");
-          setLoadingText(false);
-        });
-    }
-  }, [file, category, handleMediaError]);
+    if (!isOpen || !file || category !== "code") return;
+    const controller = new AbortController();
+    setTextContent(""); setLoadingText(true);
+    readTextPreview(contentUrl, { signal: controller.signal, refreshUrl: onRefreshUrl })
+      .then((text) => { if (!controller.signal.aborted) setTextContent(text); })
+      .catch((error) => { if (!controller.signal.aborted) setTextContent(error.message || "Unable to load text preview. Close and retry."); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingText(false); });
+    return () => controller.abort();
+  }, [isOpen, file, contentUrl, category, onRefreshUrl]);
+
+  const dialogProps = useDialog(isOpen, onClose, "File preview");
 
   if (!isOpen || !file) return null;
 
@@ -109,12 +88,13 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
       {/* ── Fullscreen Backdrop ─────────────────────────────────────── */}
       <div
         className="fixed inset-0 bg-black/85 backdrop-blur-md cursor-pointer transition-opacity animate-fade-in"
-        onClick={onClose}
+        aria-label="Close dialog" onClick={onClose}
       />
 
       {/* ── Modal Card Container (Centered in viewport) ───────────────────── */}
-      <div className="relative z-[100000] w-full max-w-5xl h-[88vh] rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden animate-scale-up origin-center">
+      <div {...dialogProps} className="relative z-[100000] w-full max-w-5xl h-[88vh] rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden animate-scale-up origin-center">
         
+        {downloadError && <p role="alert" className="p-3 text-rose-300">{downloadError}</p>}
         {/* ── Luxury Header Bar ────────────────────────────────────────────── */}
         <div className="px-5 py-3.5 border-b border-[var(--theme-border)] flex items-center justify-between bg-[var(--theme-surface)] shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1 pr-4">
@@ -143,7 +123,7 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => handleFileDownload(file.url, file.name)}
+              onClick={handleDownload}
               className="px-3.5 py-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text)] text-xs font-semibold hover:border-white/30 transition-all flex items-center gap-2 cursor-pointer shadow-sm apple-caption touch-target-44"
               title="Download File"
             >
@@ -155,7 +135,7 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
 
             <button
               type="button"
-              onClick={onClose}
+              aria-label="Close dialog" onClick={onClose}
               className="w-8 h-8 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 flex items-center justify-center transition-colors cursor-pointer touch-target-44"
               title="Close Preview (Esc)"
             >
@@ -179,7 +159,7 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
               </div>
               <button
                 type="button"
-                onClick={() => handleFileDownload(file.url, file.name)}
+                onClick={handleDownload}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold text-[var(--theme-text)] bg-[var(--theme-surface)] border border-[var(--theme-border)] hover:border-white/30 transition-all shadow-md cursor-pointer"
               >
                 Download File Instead
@@ -188,8 +168,8 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
           ) : category === "image" ? (
             <div className="max-h-full max-w-full flex items-center justify-center p-2">
               <img
-                key={file.url}
-                src={file.url}
+                key={contentUrl}
+                src={contentUrl}
                 alt={file.name}
                 onError={handleMediaError}
                 className="max-h-[75vh] max-w-full object-contain rounded-xl shadow-2xl border border-[var(--theme-border)]"
@@ -198,8 +178,8 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
           ) : category === "video" ? (
             <div className="max-h-full max-w-full flex items-center justify-center p-2 w-full">
               <video
-                key={file.url}
-                src={file.url}
+                key={contentUrl}
+                src={contentUrl}
                 controls
                 autoPlay
                 onError={handleMediaError}
@@ -217,25 +197,18 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
                 <h4 className="text-sm font-bold text-[var(--theme-text)] truncate">{file.name}</h4>
                 <p className="text-xs font-mono text-[var(--theme-text-muted)] mt-1">{formatBytes(file.size)}</p>
               </div>
-              <audio key={file.url} src={file.url} controls onError={handleMediaError} className="w-full accent-[var(--theme-accent)]" />
+              <audio key={contentUrl} src={contentUrl} controls onError={handleMediaError} className="w-full accent-[var(--theme-accent)]" />
             </div>
           ) : category === "pdf" ? (
             <iframe
-              key={file.url}
-              src={
-                typeof window !== "undefined" &&
-                (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768) &&
-                file.url.startsWith("http") &&
-                !isGatekeeperUrl
-                  ? `https://docs.google.com/viewer?url=${encodeURIComponent(file.url)}&embedded=true`
-                  : file.url
-              }
+              key={contentUrl}
+              src={contentUrl}
               title={file.name}
               onError={handleMediaError}
               className="w-full h-full rounded-xl border border-[var(--theme-border)] bg-white shadow-2xl"
             />
           ) : category === "office" ? (
-            isGatekeeperUrl ? (
+            (
               <div className="text-center py-12 space-y-4 max-w-md">
                 <div className="w-16 h-16 rounded-2xl bg-[var(--theme-panel)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--theme-text-muted)] mx-auto shadow-lg">
                   <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none">
@@ -246,26 +219,19 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
                 <div>
                   <p className="text-sm font-bold text-[var(--theme-text)]">Protected Office Document</p>
                   <p className="text-xs text-[var(--theme-text-muted)] mt-1 max-w-sm mx-auto leading-relaxed">
-                    Direct browser preview is disabled on shared links to keep document contents private. Download to view safely.
+                    Office previews are disabled to avoid sending your document URL to an external viewer. Download to view it on your device.
                   </p>
                 </div>
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => handleFileDownload(file.url, file.name)}
+                    onClick={handleDownload}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold text-[var(--theme-text)] bg-[var(--theme-surface)] border border-[var(--theme-border)] hover:border-white/30 transition-all shadow-md cursor-pointer"
                   >
                     Download Document
                   </button>
                 </div>
               </div>
-            ) : (
-              <iframe
-                key={file.url}
-                src={`https://docs.google.com/viewer?url=${encodeURIComponent(file.url)}&embedded=true`}
-                title={file.name}
-                className="w-full h-full rounded-xl border border-[var(--theme-border)] bg-white shadow-2xl"
-              />
             )
           ) : category === "code" || file.mimeType?.includes("text") || file.mimeType?.includes("json") ? (
             <div className="w-full h-full p-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] overflow-auto font-mono text-xs text-[var(--theme-text)]">
@@ -293,14 +259,14 @@ export default function FilePreviewModal({ isOpen, onClose, file, onRefreshUrl }
               <div className="flex items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => handleFileDownload(file.url, file.name)}
+                  onClick={handleDownload}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold text-[var(--theme-text)] bg-[var(--theme-surface)] border border-[var(--theme-border)] hover:border-white/30 transition-all shadow-md cursor-pointer"
                 >
                   Download
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
+                  aria-label="Close dialog" onClick={onClose}
                   className="px-4 py-2.5 rounded-xl border border-[var(--theme-border)] text-xs text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 transition-colors cursor-pointer"
                 >
                   Close Modal

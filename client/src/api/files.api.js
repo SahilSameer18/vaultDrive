@@ -151,13 +151,13 @@ export const filesApi = {
     return confirmRes;
   },
 
-  list: (folderId = "root", extraParams = {}) => {
+  list: (folderId = "root", extraParams = {}, options = {}) => {
     const params = { ...extraParams };
     if (folderId) params.folderId = folderId;
-    return api.get("/files", { params });
+    return api.get("/files", { ...options, params });
   },
 
-  getById: (id) => api.get(`/files/${id}`),
+  getById: (id, options = {}) => api.get(`/files/${id}`, options),
   update: (id, data) => api.patch(`/files/${id}`, data),
   delete: (id) => api.delete(`/files/${id}`),
   batchTrash: (fileIds = [], folderIds = []) =>
@@ -168,16 +168,16 @@ export const filesApi = {
   revokeShareLink: (id) => api.delete(`/files/${id}/share-link`),
 
   // Sharing — user-to-user
-  getSharedUsers: (id) => api.get(`/files/${id}/share-user`),
+  getSharedUsers: (id, options = {}) => api.get(`/files/${id}/share-user`, options),
   shareWithUser: (id, data) => api.post(`/files/${id}/share-user`, data),
   unshareWithUser: (id, targetUserId) =>
     api.delete(`/files/${id}/share-user/${targetUserId}`),
 
   // Storage stats (aggregated lightweight quota)
-  getStorageStats: () => api.get("/files/storage-stats"),
+  getStorageStats: (options = {}) => api.get("/files/storage-stats", options),
 
   // Views
   getSharedWithMe: () => api.get("/files/shared-with-me"),
   getSharedByMe: () => api.get("/files/shared-by-me"),
-  getByShareToken: (shareToken) => api.get(`/files/share/${shareToken}`),
+  getByShareToken: (shareToken, options = {}) => api.get(`/files/share/${shareToken}`, options),
 };
