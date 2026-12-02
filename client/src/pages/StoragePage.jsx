@@ -147,7 +147,7 @@ export default function StoragePage() {
           {user?.username ? `${user.username}’s Storage` : "Storage Overview"}
         </h1>
         <p className="text-xs sm:text-sm text-[var(--theme-text-muted)] mt-1">
-          A breakdown of how your 1.0 GB vault is being used.
+          Usage includes retained files, Trash, tracked profile images, and upload reservations.
         </p>
       </div>
 
@@ -245,7 +245,7 @@ export default function StoragePage() {
                     <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </div>
-                <span className="font-semibold text-sm text-[var(--theme-text)]">Other Archives</span>
+                <span className="font-semibold text-sm text-[var(--theme-text)]">Other & Reserved</span>
               </div>
 
               <div className="space-y-2">
@@ -422,7 +422,7 @@ export default function StoragePage() {
                     <div className="flex items-center gap-3">
                       <span className="w-3 h-3 rounded-full bg-purple-400 shadow-sm" />
                       <div>
-                        <p className="text-xs font-semibold text-[var(--theme-text)]">Other Files</p>
+                        <p className="text-xs font-semibold text-[var(--theme-text)]">Other & Reserved</p>
                         <p className="text-[10px] font-mono text-[var(--theme-text-muted)]">{categories.archive.count} files</p>
                       </div>
                     </div>

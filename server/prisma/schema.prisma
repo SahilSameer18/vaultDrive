@@ -15,6 +15,8 @@ model User {
   username      String         @unique
   passwordHash  String?
   avatarUrl     String?
+  avatarPublicId String?        @unique
+  avatarSize    Int            @default(0)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   files         File[]
@@ -22,6 +24,7 @@ model User {
   sharedWithMe  SharedFile[]
   refreshTokens RefreshToken[]
   pendingUploads PendingUpload[]
+  assetDeletions AssetDeletion[]
   oauthAccounts OAuthAccount[]
   notifications        Notification[] @relation("RecipientNotifications")
   triggeredActions     Notification[] @relation("ActorNotifications")
@@ -57,6 +60,8 @@ model File {
   folder      Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull) // SetNull so deleting a folder moves files to root
   sharedWith  SharedFile[]
   deletedAt   DateTime?    // null = active file, timestamp = in Trash
+  deletionBatchId String?
+  purgeRequestedAt DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -73,8 +78,24 @@ model PendingUpload {
   createdAt   DateTime @default(now())
   expiresAt   DateTime
   consumedAt  DateTime?
+  size        Int      @default(0)
+  purpose     String   @default("file")
 
   @@index([expiresAt])
+  @@index([userId, consumedAt])
+}
+
+model AssetDeletion {
+  id           String   @id @default(cuid())
+  publicId     String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  size         Int
+  resourceType String
+  deliveryType String
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Folder {
@@ -87,6 +108,8 @@ model Folder {
   files     File[]
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   deletedAt DateTime? // null = active folder, timestamp = in Trash
+  deletionBatchId String?
+  purgeRequestedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -109,11 +132,14 @@ model SharedFile {
 
 model RefreshToken {
   id        String   @id @default(cuid())
-  tokenHash String   @unique // bcrypt hash of the actual token — never store plain text
+  tokenHash String   @unique // SHA-256 of the full high-entropy refresh token; legacy bcrypt hashes upgrade on rotation
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Notification {

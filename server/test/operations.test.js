@@ -1,6 +1,6 @@
 import { test, mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-const db = { file: {}, pendingUpload: {}, $disconnect: async () => {} };
+const db = { file: {}, pendingUpload: {}, assetDeletion: {}, $disconnect: async () => {} };
 const provider = { api: {}, uploader: {} };
 let deleted;
 let imported = 0;
@@ -13,6 +13,7 @@ beforeEach(() => {
   deleted = 0;
   db.$transaction = async (callback) => callback(db);
   db.$queryRaw = async () => [];
+  db.assetDeletion.findMany = async () => [];
 });
 async function run(name, apply = false) {
   const args = process.argv;

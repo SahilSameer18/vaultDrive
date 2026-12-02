@@ -6,7 +6,7 @@ process.env.SHARE_ACCESS_TOKEN_SECRET = "test-only-content-secret";
 process.env.ACCESS_TOKEN_SECRET = "test-only-access-secret";
 process.env.REFRESH_TOKEN_SECRET = "test-only-refresh-secret";
 process.env.CLIENT_URL = "http://localhost:5173";
-const db = { file: {}, folder: {}, user: {}, pendingUpload: {}, notification: {}, oAuthAccount: {}, refreshToken: {} };
+const db = { file: {}, folder: {}, user: {}, pendingUpload: {}, assetDeletion: {}, notification: {}, oAuthAccount: {}, refreshToken: {} };
 let providerAsset;
 let providerCalls;
 mock.module(new URL("../src/lib/prisma.js", import.meta.url).href, { defaultExport: db });
@@ -24,7 +24,7 @@ const { googleLogin } = await import("../src/controllers/auth.controller.js");
 const { streamOwnedOrSharedFile } = await import("../src/controllers/content.controller.js");
 const publicId = "vaultDrive/owner/new-asset";
 const request = () => ({ user: { id: "owner" }, body: { publicId, name: "photo.png", mimeType: "image/png", size: 1, resourceType: "image", url: "https://res.cloudinary.com/forged" } });
-const response = () => ({ headers: {}, cookies: {}, cookie(k, value) { this.cookies[k] = value; return this; }, setHeader(k, v) { this.headers[k] = v; }, removeHeader(k) { delete this.headers[k]; }, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; }, end() { this.ended = true; return this; } });
+const response = () => ({ code: 200, headers: {}, cookies: {}, cookie(k, value) { this.cookies[k] = value; return this; }, setHeader(k, v) { this.headers[k] = v; }, removeHeader(k) { delete this.headers[k]; }, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; }, end() { this.ended = true; return this; } });
 async function invoke(handler, req) {
   const res = response();
   let error;
@@ -33,15 +33,20 @@ async function invoke(handler, req) {
 }
 beforeEach(() => {
   providerCalls = 0;
-  providerAsset = { bytes: 200, secure_url: "https://res.cloudinary.com/test/image/authenticated/photo.png", resource_type: "image", public_id: publicId, type: "authenticated" };
+  providerAsset = { format: "png", bytes: 200, secure_url: "https://res.cloudinary.com/test/image/authenticated/photo.png", resource_type: "image", public_id: publicId, type: "authenticated" };
   db.file.findUnique = async () => null;
-  db.file.aggregate = async () => ({ _sum: { size: 0 } });
-  db.pendingUpload.findUnique = async () => ({ id: "pending", userId: "owner", publicId, expiresAt: new Date(Date.now() + 60_000), consumedAt: null });
-  db.pendingUpload.updateMany = async () => ({ count: 1 });
+  db.file.aggregate = async () => ({ _sum: { size: 0 }, _count: { id: 0 } });
+  db.pendingUpload.aggregate = async () => ({ _sum: { size: 200 }, _count: { id: 1 } });
+  db.assetDeletion.aggregate = async () => ({ _sum: { size: 0 } });
+  db.user.findUnique = async () => ({ avatarSize: 0 });
+  db.$queryRaw = async () => [{ id: "owner" }];
+  db.pendingUpload.findUnique = async () => ({ id: "pending", userId: "owner", size: 200, purpose: "file", publicId, expiresAt: new Date(Date.now() + 60_000), consumedAt: null });
+  db.pendingUpload.update = async () => ({});
   db.file.create = async ({ data }) => ({ id: "file-1", ...data });
   db.$transaction = async (callback) => callback(db);
   db.refreshToken.deleteMany = async () => ({ count: 0 });
   db.refreshToken.create = async () => ({});
+  db.refreshToken.findUnique = async () => ({ id: "session", userId: "recipient", expiresAt: new Date(Date.now() + 60_000) });
 });
 
 test("verification failure never trusts client metadata or creates a file", async () => {
@@ -93,7 +98,6 @@ test("cross-tenant and expired/missing pending uploads are rejected", async () =
 test("a competing confirmation cannot create a second file after the pending row is consumed", async () => {
   let reads = 0;
   db.file.findUnique = async () => ++reads === 1 ? null : { id: "winner", userId: "owner" };
-  db.pendingUpload.updateMany = async () => ({ count: 0 });
   db.file.create = async () => assert.fail("Duplicate create attempted");
   const { res, error } = await invoke(confirmUpload, request());
   assert.equal(error, undefined);
@@ -139,7 +143,7 @@ test("already linked Google users and brand-new Google users can still sign in",
 
 function contentRequest(viewerId = "recipient", fileId = "file-1") {
   return { method: "HEAD", headers: {}, params: { id: "file-1" }, query: {
-    access: jwt.sign({ type: "file_access", viewerId, fileId }, process.env.SHARE_ACCESS_TOKEN_SECRET, { expiresIn: "15m" }),
+    access: jwt.sign({ type: "file_access", viewerId, fileId, sessionId: "session" }, process.env.SHARE_ACCESS_TOKEN_SECRET, { expiresIn: "15m" }),
   } };
 }
 test("content access rechecks recipient permission and blocks revoked/trashed files", async () => {

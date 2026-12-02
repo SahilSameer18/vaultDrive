@@ -56,8 +56,8 @@ export default function TrashPage() {
       setStatusMessage({ type: "success", text: message });
       window.dispatchEvent(new CustomEvent("vault:files-changed"));
       loadTrash();
-    } catch {
-      setStatusMessage({ type: "error", text: `Failed to restore ${name}` });
+    } catch (error) {
+      setStatusMessage({ type: "error", text: error.response?.data?.message || `Failed to restore ${name}` });
     } finally {
       setActionLoading(null);
     }
@@ -73,8 +73,10 @@ export default function TrashPage() {
       setStatusMessage({ type: "success", text: `${name} permanently purged` });
       window.dispatchEvent(new CustomEvent("vault:files-changed"));
       loadTrash();
-    } catch {
-      setStatusMessage({ type: "error", text: `Failed to permanently purge ${name}` });
+    } catch (error) {
+      setStatusMessage({ type: "error", text: error.response?.data?.message || `Failed to permanently purge ${name}` });
+      window.dispatchEvent(new CustomEvent("vault:files-changed"));
+      loadTrash();
     } finally {
       setActionLoading(null);
     }
@@ -88,8 +90,10 @@ export default function TrashPage() {
       setStatusMessage({ type: "success", text: "Trash purged successfully. Storage quota reclaimed." });
       window.dispatchEvent(new CustomEvent("vault:files-changed"));
       loadTrash();
-    } catch {
-      setStatusMessage({ type: "error", text: "Failed to empty Trash" });
+    } catch (error) {
+      setStatusMessage({ type: "error", text: error.response?.data?.message || "Failed to empty Trash" });
+      window.dispatchEvent(new CustomEvent("vault:files-changed"));
+      loadTrash();
     } finally {
       setActionLoading(null);
     }

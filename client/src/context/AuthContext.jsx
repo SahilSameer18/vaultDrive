@@ -6,6 +6,11 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null);
   const [isLoading, setIsLoading] = useState(true); // true until /me resolves
+  useEffect(() => {
+    const expire = () => setUser(null);
+    window.addEventListener("vault:session-expired", expire);
+    return () => window.removeEventListener("vault:session-expired", expire);
+  }, []);
 
   // ─── Auto session restore on mount ────────────────────────────────────────
   useEffect(() => {

@@ -13,6 +13,8 @@ import {
 import validate from "../middlewares/validate.middleware.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 
+import { itemParamsSchema, folderListSchema } from "../validators/common.validator.js";
+
 const router = Router();
 
 // All folder endpoints require user authentication
@@ -22,7 +24,9 @@ router.use(authenticate);
 router.post("/", validate(createFolderSchema), createFolder);
 
 // List all folders owned by the user
-router.get("/", getFolders);
+router.get("/", validate(folderListSchema), getFolders);
+
+router.use("/:id", validate(itemParamsSchema));
 
 // Fetch folder details including contained files and subfolders
 router.get("/:id", getFolderById);

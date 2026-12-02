@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import ApiError from "./ApiError.js";
 import { storageDeliveryUrl } from "./cloudinary.upload.js";
@@ -26,20 +27,37 @@ export function setFileHeaders(req, res, file) {
   res.removeHeader("X-Frame-Options");
 }
 
-export async function streamFile(req, res, file) {
+export async function streamFile(req, res, file, { timeoutMs = 30_000 } = {}) {
   const url = storageDeliveryUrl(file);
   setFileHeaders(req, res, file);
   if (req.method === "HEAD") {
     res.setHeader("Content-Length", file.size);
     return res.status(200).end();
   }
+  const range = req.headers.range;
+  if (range) {
+    const match = /^bytes=(\d{0,16})-(\d{0,16})$/.exec(range);
+    if (!match || (!match[1] && !match[2]) ||
+        (match[1] && Number(match[1]) >= file.size) ||
+        (match[1] && match[2] && Number(match[2]) < Number(match[1])) ||
+        (!match[1] && Number(match[2]) === 0)) {
+      res.setHeader("Content-Range", `bytes */${file.size}`);
+      return res.status(416).end();
+    }
+  }
   const controller = new AbortController();
   const onClose = () => { if (!res.writableFinished) controller.abort(); };
   res.on("close", onClose);
-  const timeout = setTimeout(() => controller.abort(), 120_000);
+  let timeout;
+  let timedOut = false;
+  const resetTimeout = () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  };
+  resetTimeout();
   try {
     const response = await fetch(url, {
-      headers: req.headers.range ? { range: req.headers.range } : {},
+      headers: { "accept-encoding": "identity", ...(range ? { range } : {}) },
       signal: controller.signal,
       redirect: "error",
     });
@@ -49,19 +67,24 @@ export async function streamFile(req, res, file) {
       return res.status(416).end();
     }
     if (!response.ok || !response.body) throw new ApiError(502, "Unable to retrieve file from storage");
+    if ((response.headers.get("content-encoding") || "identity") !== "identity") throw new ApiError(502, "Unexpected encoded storage response");
+    if (response.status === 206 && (!range || !/^bytes \d+-\d+\/\d+$/.test(response.headers.get("content-range") || ""))) {
+      throw new ApiError(502, "Invalid partial storage response");
+    }
     res.status(response.status === 206 ? 206 : 200);
     for (const name of ["content-length", "content-range", "accept-ranges"]) {
       const value = response.headers.get(name);
       if (value) res.setHeader(name, value);
     }
-    await pipeline(Readable.fromWeb(response.body), res);
+    const activity = new Transform({ transform(chunk, encoding, callback) { resetTimeout(); callback(null, chunk); } });
+    await pipeline(Readable.fromWeb(response.body), activity, res, { signal: controller.signal });
   } catch (error) {
     if (res.destroyed) return;
     if (res.headersSent) return res.destroy();
     for (const header of ["Content-Type", "Content-Disposition", "Content-Length", "Content-Range"]) {
       res.removeHeader(header);
     }
-    throw error instanceof ApiError ? error : new ApiError(502, "File delivery interrupted. Please retry.");
+    throw error instanceof ApiError ? error : new ApiError(timedOut ? 504 : 502, "File delivery interrupted. Please retry.");
   } finally {
     clearTimeout(timeout);
     res.off("close", onClose);

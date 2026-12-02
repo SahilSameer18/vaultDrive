@@ -16,7 +16,7 @@ const validate = (schema) => (req, res, next) => {
     }
 
     if (parsed.data.body) req.body = parsed.data.body;
-    if (parsed.data.query) req.query = parsed.data.query;
+    req.validated = parsed.data;
     if (parsed.data.params) req.params = parsed.data.params;
 
     next();

@@ -7,8 +7,11 @@ import {
   generateUploadSignature,
   getCloudinaryResource,
 } from "../utils/cloudinary.upload.js";
-import { getAllDescendantFolderIds } from "./folder.controller.js";
 import { streamFile } from "../utils/streamFile.js";
+import { withUserLock } from "../utils/userTransaction.js";
+import { storageUsage, assertQuota, requireActiveFolder, validateAsset, verifiedMime,
+  FILE_SIZE_LIMIT, AVATAR_SIZE_LIMIT, STORAGE_QUOTA } from "../utils/storage.js";
+import { trashItems } from "../utils/trash.js";
 
 const getShareSecret = () => {
   const secret = process.env.SHARE_ACCESS_TOKEN_SECRET;
@@ -18,216 +21,75 @@ const getShareSecret = () => {
   return secret;
 };
 
-const TOTAL_STORAGE_QUOTA_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB (1,073,741,824 bytes)
-
-// Generate Cloudinary presigned upload parameters & HMAC signature for direct client uploads
+// Reserve storage before returning a signature. Trash and pending uploads retain their quota.
 export const getSignUpload = async (req, res, next) => {
   try {
-    const { filename, mimeType, size, folderId, purpose } = req.body;
+    const { filename, mimeType, size, folderId, purpose = "file" } = req.body;
     const userId = req.user.id;
-    const uploadSize = size || 0;
-
-    // 1. Avatar-specific limitations (Max 5MB, Image types only)
-    if (purpose === "avatar") {
-      const allowedAvatarMimes = ["image/jpeg", "image/png", "image/webp"];
-      if (!mimeType || !allowedAvatarMimes.includes(mimeType.toLowerCase())) {
-        throw new ApiError(400, "Avatar must be a valid image file (JPEG, PNG, WebP)");
-      }
-      if (uploadSize > 5 * 1024 * 1024) {
-        throw new ApiError(400, "Avatar image size cannot exceed 5 MB");
-      }
-    } else {
-      // General file upload size limit (Max 100 MB per file)
-      if (uploadSize > 100 * 1024 * 1024) {
-        throw new ApiError(400, "Maximum file upload limit is 100 MB per file");
-      }
+    const limit = purpose === "avatar" ? AVATAR_SIZE_LIMIT : FILE_SIZE_LIMIT;
+    if (!Number.isSafeInteger(size) || size <= 0 || size > limit) throw new ApiError(400, "Invalid upload size");
+    if (purpose === "avatar" && !["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+      throw new ApiError(400, "Avatar must be JPEG, PNG, or WebP");
     }
-
-    // Enforce 1 GB storage quota check before issuing upload signature
-    const storageSum = await prisma.file.aggregate({
-      where: { userId, deletedAt: null },
-      _sum: { size: true },
+    const signature = await withUserLock(userId, async (tx) => {
+      await requireActiveFolder(tx, folderId, userId);
+      const usage = await storageUsage(tx, userId);
+      assertQuota(usage.totalBytes + size);
+      if (usage.pendingCount >= 20) throw new ApiError(429, "Too many pending uploads. Complete or reconcile existing uploads first.");
+      const id = crypto.randomUUID();
+      const params = generateUploadSignature(userId, id, filename, mimeType, purpose);
+      await tx.pendingUpload.create({ data: { id, userId, size, purpose,
+        publicId: `${params.folder}/${params.publicId}`,
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000) } });
+      return params;
     });
-    const currentUsedBytes = storageSum._sum.size || 0;
-
-    if (currentUsedBytes + uploadSize > TOTAL_STORAGE_QUOTA_BYTES) {
-      const usedMB = (currentUsedBytes / (1024 * 1024)).toFixed(1);
-      throw new ApiError(
-        400,
-        `Storage quota exceeded! Your 1 GB vault storage limit is full (${usedMB} MB / 1024 MB used).`
-      );
-    }
-
-    // Validate target folder ownership if folderId is provided
-    if (folderId) {
-      const folder = await prisma.folder.findUnique({
-        where: { id: folderId },
-      });
-      if (!folder || folder.userId !== userId) {
-        throw new ApiError(404, "Target folder not found");
-      }
-    }
-
-    const tempFileId = crypto.randomUUID();
-
-    const signParams = generateUploadSignature(
-      userId,
-      tempFileId,
-      filename,
-      mimeType,
-      purpose
-    );
-
-    if (purpose !== "avatar") {
-      await prisma.pendingUpload.create({
-        data: {
-          id: tempFileId,
-          publicId: `${signParams.folder}/${signParams.publicId}`,
-          userId,
-          // Signatures remain usable for an hour; cleanup waits another hour.
-          expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
-        },
-      });
-    }
-
-    return res.status(200).json(
-      new ApiResponse(
-        200,
-        signParams,
-        "Direct upload signature generated successfully"
-      )
-    );
-  } catch (error) {
-    next(error);
-  }
+    return res.json(new ApiResponse(200, signature, "Upload reserved and signed"));
+  } catch (error) { next(error); }
 };
 
-// Confirm completed Cloudinary upload and record file metadata in database
 export const confirmUpload = async (req, res, next) => {
   try {
-    const { name, mimeType, resourceType, publicId, folderId } = req.body;
+    const { name, resourceType, publicId, folderId } = req.body;
     const userId = req.user.id;
-
-    // 1. Strict Trust Boundary: Ensure publicId strictly belongs to the user's vault namespace
-    const expectedPrefix = `vaultDrive/${userId}/`;
-    if (!publicId || !publicId.startsWith(expectedPrefix)) {
-      throw new ApiError(403, "Invalid public ID: asset namespace does not belong to your vault directory");
-    }
-
-    const existingFile = await prisma.file.findUnique({ where: { publicId } });
-    if (existingFile) {
-      if (existingFile.userId !== userId) throw new ApiError(403, "Asset does not belong to your vault");
-      return res.status(200).json(new ApiResponse(200, { file: existingFile }, "Upload already confirmed"));
+    if (!publicId.startsWith(`vaultDrive/${userId}/`)) throw new ApiError(403, "Asset does not belong to your vault");
+    const existing = await prisma.file.findUnique({ where: { publicId } });
+    if (existing) {
+      if (existing.userId !== userId) throw new ApiError(403, "Asset does not belong to your vault");
+      return res.json(new ApiResponse(200, { file: existing }, "Upload already confirmed"));
     }
     const pending = await prisma.pendingUpload.findUnique({ where: { publicId } });
-    if (!pending || pending.userId !== userId || pending.consumedAt || pending.expiresAt <= new Date()) {
+    if (!pending || pending.userId !== userId || pending.purpose !== "file" || pending.consumedAt || pending.expiresAt <= new Date()) {
       throw new ApiError(409, "Upload signature is missing, consumed, or expired");
     }
-
-    // 2. Strict Trust Boundary: Verify asset directly against Cloudinary storage provider
-    const verifiedAsset = await getCloudinaryResource(publicId, resourceType || "image");
-    
-    if (!verifiedAsset || !Number.isSafeInteger(verifiedAsset.bytes) || verifiedAsset.bytes <= 0 ||
-        verifiedAsset.public_id !== publicId || verifiedAsset.type !== "authenticated" ||
-        !["image", "video", "raw"].includes(verifiedAsset.resource_type) || !verifiedAsset.secure_url) {
-      throw new ApiError(503, "Unable to verify uploaded asset. Please retry.");
-    }
-    const finalSize = verifiedAsset.bytes;
-    const finalUrl = verifiedAsset.secure_url;
-    const finalResourceType = verifiedAsset.resource_type;
-
-    // 3. Strict Origin Check: Ensure asset URL originates from Cloudinary
-    if (!finalUrl || !finalUrl.startsWith("https://res.cloudinary.com/")) {
-      throw new ApiError(400, "Invalid asset URL: asset must originate from Cloudinary storage");
-    }
-
-    // 4. Enforce 1 GB storage quota check using VERIFIED file size
-    const storageSum = await prisma.file.aggregate({
-      where: { userId, deletedAt: null },
-      _sum: { size: true },
-    });
-    const currentUsedBytes = storageSum._sum.size || 0;
-
-    if (currentUsedBytes + (finalSize || 0) > TOTAL_STORAGE_QUOTA_BYTES) {
-      // Retain the pending record for safe reconciliation; never delete an asset on a retry.
-      const usedMB = (currentUsedBytes / (1024 * 1024)).toFixed(1);
-      throw new ApiError(
-        400,
-        `Storage quota exceeded! Your 1 GB vault storage limit is full (${usedMB} MB / 1024 MB used).`
-      );
-    }
-
-    // Validate target folder ownership if folderId is provided
-    if (folderId) {
-      const folder = await prisma.folder.findUnique({
-        where: { id: folderId },
-      });
-      if (!folder || folder.userId !== userId) {
-        throw new ApiError(404, "Target folder not found");
-      }
-    }
-
-    const file = await prisma.$transaction(async (tx) => {
-      const consumed = await tx.pendingUpload.updateMany({
-        where: { id: pending.id, userId, consumedAt: null, expiresAt: { gt: new Date() } },
-        data: { consumedAt: new Date() },
-      });
-      if (consumed.count !== 1) {
-        const completed = await tx.file.findUnique({ where: { publicId } });
-        if (completed?.userId === userId) return completed;
+    const asset = await getCloudinaryResource(publicId, resourceType || "image");
+    validateAsset(asset, pending, "authenticated");
+    const file = await withUserLock(userId, async (tx) => {
+      const completed = await tx.file.findUnique({ where: { publicId } });
+      if (completed) return completed;
+      const current = await tx.pendingUpload.findUnique({ where: { publicId } });
+      if (!current || current.userId !== userId || current.purpose !== "file" || current.consumedAt || current.expiresAt <= new Date()) {
         throw new ApiError(409, "Upload is no longer available for confirmation");
       }
-      return tx.file.create({ data: {
-        name,
-        size: finalSize,
-        mimeType,
-        resourceType: finalResourceType,
-        deliveryType: "authenticated",
-        url: finalUrl,
-        publicId,
-        userId,
-        folderId: folderId || null,
-      } });
-    });
-
-    // Check if total user storage has crossed 800 MB (80% of 1 GB quota)
-    const WARNING_THRESHOLD_BYTES = 800 * 1024 * 1024; // 800 MB
-    const newTotalBytes = currentUsedBytes + (finalSize || 0);
-
-    if (newTotalBytes >= WARNING_THRESHOLD_BYTES) {
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const recentWarning = await prisma.notification.findFirst({
-        where: {
-          userId,
-          type: "STORAGE_WARNING",
-          createdAt: { gte: twentyFourHoursAgo },
-        },
-      });
-
-      if (!recentWarning) {
-        const usedMB = (newTotalBytes / (1024 * 1024)).toFixed(1);
-        const usedPct = Math.min(100, Math.round((newTotalBytes / TOTAL_STORAGE_QUOTA_BYTES) * 100));
-        await prisma.notification.create({
-          data: {
-            userId,
-            actorId: null,
-            type: "STORAGE_WARNING",
-            title: "Vault Storage Alert",
-            message: `You have used ${usedMB} MB (${usedPct}%) of your 1 GB storage quota.`,
-            fileId: file.id,
-          },
-        });
+      validateAsset(asset, current, "authenticated");
+      await requireActiveFolder(tx, folderId, userId);
+      const usage = await storageUsage(tx, userId);
+      const newTotal = usage.totalBytes - current.size + asset.bytes;
+      assertQuota(newTotal);
+      await tx.pendingUpload.update({ where: { id: current.id }, data: { consumedAt: new Date() } });
+      const created = await tx.file.create({ data: { name, size: asset.bytes, mimeType: verifiedMime(asset),
+        resourceType: asset.resource_type, deliveryType: "authenticated", url: asset.secure_url,
+        publicId, userId, folderId: folderId || null } });
+      if (newTotal >= 800 * 1024 ** 2) {
+        const recent = await tx.notification.findFirst({ where: { userId, type: "STORAGE_WARNING",
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } } });
+        if (!recent) await tx.notification.create({ data: { userId, type: "STORAGE_WARNING", title: "Vault Storage Alert",
+          message: `You have used ${Math.round(newTotal / 1024 ** 2)} MB of your 1 GB storage quota.`, fileId: created.id } });
       }
-    }
-
-    return res
-      .status(201)
-      .json(new ApiResponse(201, { file }, "File upload confirmed successfully"));
-  } catch (error) {
-    next(error);
-  }
+      return created;
+    });
+    return res.status(201).json(new ApiResponse(201, { file }, "File upload confirmed"));
+  } catch (error) { next(error); }
 };
-
 
 // List user's owned files with pagination, sorting, and folder filtering
 export const getFiles = async (req, res, next) => {
@@ -240,7 +102,7 @@ export const getFiles = async (req, res, next) => {
       sortOrder = "desc",
       page = 1,
       limit = 20,
-    } = req.query;
+    } = req.validated.query;
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, parseInt(limit, 10) || 20);
@@ -313,7 +175,7 @@ export const getFileById = async (req, res, next) => {
     // Declare isOwner before the guard to avoid use-before-declaration (ReferenceError in strict mode)
     const isOwner = file?.userId === userId;
 
-    if (!file || (file.deletedAt && !isOwner)) {
+    if (!file || file.purgeRequestedAt || (file.deletedAt && !isOwner)) {
       throw new ApiError(404, "File not found or has been moved to trash");
     }
 
@@ -342,151 +204,35 @@ export const getFileById = async (req, res, next) => {
   }
 };
 
-// Update file properties (rename, move folder, or toggle public status)
 export const updateFile = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const userId = req.user.id;
     const { name, isPublic, folderId } = req.body;
-
-    const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
-      throw new ApiError(404, "File not found");
-    }
-
-    if (file.userId !== userId) {
-      throw new ApiError(403, "Forbidden: Only file owner can modify file properties");
-    }
-
-    // Validate target folder if provided
-    if (folderId !== undefined && folderId !== null) {
-      const folder = await prisma.folder.findUnique({ where: { id: folderId } });
-      if (!folder || folder.userId !== userId) {
-        throw new ApiError(404, "Target folder not found");
+    const file = await withUserLock(req.user.id, async (tx) => {
+      const current = await tx.file.findUnique({ where: { id: req.params.id } });
+      if (!current || current.userId !== req.user.id || current.deletedAt || current.purgeRequestedAt) {
+        throw new ApiError(404, "Active file not found");
       }
-    }
-
-    const updatedFile = await prisma.file.update({
-      where: { id },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(isPublic !== undefined && { isPublic }),
-        ...(folderId !== undefined && { folderId }),
-      },
+      await requireActiveFolder(tx, folderId, req.user.id);
+      return tx.file.update({ where: { id: current.id }, data: {
+        ...(name !== undefined && { name }), ...(isPublic !== undefined && { isPublic }),
+        ...(folderId !== undefined && { folderId }) } });
     });
-
-    return res
-      .status(200)
-      .json(new ApiResponse(200, { file: updatedFile }, "File updated successfully"));
-  } catch (error) {
-    next(error);
-  }
+    return res.json(new ApiResponse(200, { file }, "File updated"));
+  } catch (error) { next(error); }
 };
 
-// Move file to Trash (soft delete)
 export const deleteFile = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const userId = req.user.id;
-
-    const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
-      throw new ApiError(404, "File not found");
-    }
-
-    if (file.userId !== userId) {
-      throw new ApiError(403, "Forbidden: Only file owner can delete file");
-    }
-
-    // Soft delete file by setting deletedAt timestamp
-    await prisma.file.update({
-      where: { id },
-      data: { deletedAt: new Date() },
-    });
-
-    return res
-      .status(200)
-      .json(new ApiResponse(200, null, "File moved to Trash successfully"));
-  } catch (error) {
-    next(error);
-  }
+    await trashItems(req.user.id, [req.params.id], []);
+    return res.json(new ApiResponse(200, null, "File moved to Trash"));
+  } catch (error) { next(error); }
 };
 
-// Batch move multiple files and/or folders to Trash
 export const batchTrashItems = async (req, res, next) => {
   try {
-    const { fileIds = [], folderIds = [] } = req.body;
-    const userId = req.user.id;
-
-    if (!Array.isArray(fileIds) || !Array.isArray(folderIds)) {
-      throw new ApiError(400, "fileIds and folderIds must be arrays");
-    }
-
-    if (fileIds.length === 0 && folderIds.length === 0) {
-      throw new ApiError(400, "No items selected to move to Trash");
-    }
-
-    const now = new Date();
-    const transactionSteps = [];
-
-    // 1. Soft-delete directly selected files
-    if (fileIds.length > 0) {
-      transactionSteps.push(
-        prisma.file.updateMany({
-          where: {
-            id: { in: fileIds },
-            userId,
-            deletedAt: null,
-          },
-          data: { deletedAt: now },
-        })
-      );
-    }
-
-    // 2. Soft-delete directly selected folders + all descendant subfolders & files
-    if (folderIds.length > 0) {
-      const allTargetFolderIds = new Set();
-      for (const fId of folderIds) {
-        const descendantIds = await getAllDescendantFolderIds(fId, userId);
-        descendantIds.forEach((id) => allTargetFolderIds.add(id));
-      }
-      const folderIdsArray = Array.from(allTargetFolderIds);
-
-      transactionSteps.push(
-        prisma.file.updateMany({
-          where: {
-            folderId: { in: folderIdsArray },
-            userId,
-            deletedAt: null,
-          },
-          data: { deletedAt: now },
-        })
-      );
-
-      transactionSteps.push(
-        prisma.folder.updateMany({
-          where: {
-            id: { in: folderIdsArray },
-            userId,
-            deletedAt: null,
-          },
-          data: { deletedAt: now },
-        })
-      );
-    }
-
-    await prisma.$transaction(transactionSteps);
-
-    return res.status(200).json(
-      new ApiResponse(
-        200,
-        { trashedFiles: fileIds.length, trashedFolders: folderIds.length },
-        "Selected items moved to Trash successfully"
-      )
-    );
-  } catch (error) {
-    next(error);
-  }
+    const result = await trashItems(req.user.id, req.body.fileIds, req.body.folderIds);
+    return res.json(new ApiResponse(200, result, "Selected items moved to Trash"));
+  } catch (error) { next(error); }
 };
 
 // Generate public share token for file
@@ -496,7 +242,7 @@ export const generateShareLink = async (req, res, next) => {
     const userId = req.user.id;
 
     const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
+    if (!file || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "File not found");
     }
 
@@ -536,7 +282,7 @@ export const revokeShareLink = async (req, res, next) => {
     const userId = req.user.id;
 
     const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
+    if (!file || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "File not found");
     }
 
@@ -565,7 +311,7 @@ export const shareWithUser = async (req, res, next) => {
     const { targetIdentifier } = req.body;
 
     const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
+    if (!file || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "File not found");
     }
 
@@ -631,7 +377,7 @@ export const unshareWithUser = async (req, res, next) => {
     const userId = req.user.id;
 
     const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
+    if (!file || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "File not found");
     }
 
@@ -672,7 +418,7 @@ export const getFileSharedUsers = async (req, res, next) => {
     const userId = req.user.id;
 
     const file = await prisma.file.findUnique({ where: { id } });
-    if (!file) {
+    if (!file || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "File not found");
     }
 
@@ -787,7 +533,7 @@ export const getByShareToken = async (req, res, next) => {
       },
     });
 
-    if (!file || !file.isPublic || file.deletedAt) {
+    if (!file || !file.isPublic || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "Share link not found, revoked, or file moved to trash");
     }
 
@@ -838,7 +584,7 @@ export const streamSharedFileContent = async (req, res, next) => {
 
     // 2. File state validation in database (runs for both GET and HEAD)
     const file = await prisma.file.findUnique({ where: { shareToken } });
-    if (!file || !file.isPublic || file.deletedAt) {
+    if (!file || !file.isPublic || file.deletedAt || file.purgeRequestedAt) {
       throw new ApiError(404, "This file is no longer available, revoked, or moved to trash");
     }
 
@@ -852,79 +598,58 @@ export const streamSharedFileContent = async (req, res, next) => {
 export const getStorageStats = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const TOTAL_QUOTA_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB
+    const TOTAL_QUOTA_BYTES = STORAGE_QUOTA;
 
-    // 1. Fetch aggregate storage sum & count for active files
-    const aggregate = await prisma.file.aggregate({
-      where: {
-        userId,
-        deletedAt: null,
-      },
-      _sum: {
-        size: true,
-      },
-      _count: {
-        id: true,
-      },
-    });
+    const data = await withUserLock(userId, async (tx) => {
+      const usage = await storageUsage(tx, userId);
+      const { totalBytes, fileCount } = usage;
+      const usedPercentage = Math.min(
+        100,
+        parseFloat(((totalBytes / TOTAL_QUOTA_BYTES) * 100).toFixed(1))
+      );
 
-    const totalBytes = aggregate._sum.size || 0;
-    const fileCount = aggregate._count.id || 0;
-    const usedPercentage = Math.min(
-      100,
-      parseFloat(((totalBytes / TOTAL_QUOTA_BYTES) * 100).toFixed(1))
-    );
+      // Aggregate all retained files, including trash, in the same locked snapshot.
+      const categoryRows = await tx.$queryRaw`
+        SELECT
+          CASE
+            WHEN "mimeType" LIKE 'image/%' THEN 'image'
+            WHEN "mimeType" LIKE 'video/%' OR "mimeType" LIKE 'audio/%' THEN 'media'
+            WHEN lower("mimeType") LIKE '%pdf%'
+              OR lower("mimeType") LIKE '%word%'
+              OR lower("mimeType") LIKE '%document%'
+              OR lower("mimeType") LIKE '%text%'
+              OR lower("mimeType") LIKE '%sheet%'
+              OR lower("mimeType") LIKE '%presentation%' THEN 'doc'
+            ELSE 'archive'
+          END AS category,
+          COALESCE(SUM(size), 0)::bigint AS bytes,
+          COUNT(id)::bigint AS count
+        FROM "File"
+        WHERE "userId" = ${userId}
+        GROUP BY category
+      `;
 
-    // 2. Aggregate category breakdown via a single SQL GROUP BY (no JS iteration over all files)
-    const categoryRows = await prisma.$queryRaw`
-      SELECT
-        CASE
-          WHEN "mimeType" LIKE 'image/%' THEN 'image'
-          WHEN "mimeType" LIKE 'video/%' OR "mimeType" LIKE 'audio/%' THEN 'media'
-          WHEN lower("mimeType") LIKE '%pdf%'
-            OR lower("mimeType") LIKE '%word%'
-            OR lower("mimeType") LIKE '%document%'
-            OR lower("mimeType") LIKE '%text%'
-            OR lower("mimeType") LIKE '%sheet%'
-            OR lower("mimeType") LIKE '%presentation%' THEN 'doc'
-          ELSE 'archive'
-        END AS category,
-        COALESCE(SUM(size), 0)::bigint AS bytes,
-        COUNT(id)::bigint AS count
-      FROM "File"
-      WHERE "userId" = ${userId} AND "deletedAt" IS NULL
-      GROUP BY category
-    `;
+      const categories = {
+        image: { bytes: 0, count: 0 },
+        media: { bytes: 0, count: 0 },
+        doc: { bytes: 0, count: 0 },
+        archive: { bytes: 0, count: 0 },
+      };
 
-    const categories = {
-      image: { bytes: 0, count: 0 },
-      media: { bytes: 0, count: 0 },
-      doc: { bytes: 0, count: 0 },
-      archive: { bytes: 0, count: 0 },
-    };
-
-    // Prisma returns BigInt for SQL aggregates — convert to Number for JSON serialisation
-    for (const row of categoryRows) {
-      const key = row.category;
-      if (categories[key] !== undefined) {
-        categories[key].bytes = Number(row.bytes);
-        categories[key].count = Number(row.count);
+      // Prisma returns BigInt for SQL aggregates — convert to Number for JSON serialisation
+      for (const row of categoryRows) {
+        const key = row.category;
+        if (categories[key] !== undefined) {
+          categories[key].bytes = Number(row.bytes);
+          categories[key].count = Number(row.count);
+        }
       }
-    }
 
-    return res.status(200).json(
-      new ApiResponse(
-        200,
-        {
-          totalBytes,
-          fileCount,
-          totalQuotaBytes: TOTAL_QUOTA_BYTES,
-          usedPercentage,
-          categories,
-        },
-        "Storage stats retrieved successfully"
-      )
-    );
+      categories.image.bytes += usage.avatarBytes + usage.cleanupBytes;
+      categories.archive.bytes += usage.pendingBytes;
+      return { ...usage, totalBytes, fileCount, totalQuotaBytes: TOTAL_QUOTA_BYTES, usedPercentage, categories };
+    });
+    return res.json(new ApiResponse(200, data, "Storage stats retrieved"));
   } catch (error) {
     next(error);
   }

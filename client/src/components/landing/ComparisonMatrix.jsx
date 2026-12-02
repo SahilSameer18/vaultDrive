@@ -37,7 +37,7 @@ const comparisonRows = [
     capability: "Session Invalidation",
     spec: "Multi-device protection",
     vaultTitle: "Refresh Session Revocation",
-    vaultDesc: "Password changes revoke refresh sessions; existing access tokens remain valid until they expire",
+    vaultDesc: "Password changes keep this browser signed in and revoke other sessions on their next request",
     genericTitle: "Delayed Expiration",
     genericDesc: "Stolen sessions frequently persist until standard TTL expiration (often days)"
   },

@@ -23,18 +23,22 @@ import {
   confirmUploadSchema,
   updateFileSchema,
   shareUserSchema,
+  listFilesSchema,
+  batchTrashSchema,
 } from "../validators/file.validator.js";
 import validate from "../middlewares/validate.middleware.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 import { streamOwnedOrSharedFile } from "../controllers/content.controller.js";
 
+import { itemParamsSchema, shareParamsSchema, unshareParamsSchema } from "../validators/common.validator.js";
+
 const router = Router();
 
 // PUBLIC Endpoints — Access file metadata and secure streaming via shareable token (no auth required)
-router.get("/share/:shareToken", getByShareToken);
-router.get("/share/:shareToken/content", streamSharedFileContent);
-router.head("/share/:shareToken/content", streamSharedFileContent);
-router.get("/:id/content", streamOwnedOrSharedFile);
+router.get("/share/:shareToken", validate(shareParamsSchema), getByShareToken);
+router.get("/share/:shareToken/content", validate(shareParamsSchema), streamSharedFileContent);
+router.head("/share/:shareToken/content", validate(shareParamsSchema), streamSharedFileContent);
+router.get("/:id/content", validate(itemParamsSchema), streamOwnedOrSharedFile);
 
 // All endpoints below require user authentication
 router.use(authenticate);
@@ -49,7 +53,7 @@ router.post("/confirm-upload", validate(confirmUploadSchema), confirmUpload);
 router.get("/storage-stats", getStorageStats);
 
 // List user owned files (supports pagination, search, sorting, folder filtering)
-router.get("/", getFiles);
+router.get("/", validate(listFilesSchema), getFiles);
 
 // List files shared with current user
 router.get("/shared-with-me", getSharedWithMe);
@@ -58,7 +62,9 @@ router.get("/shared-with-me", getSharedWithMe);
 router.get("/shared-by-me", getSharedByMe);
 
 // Batch move multiple files and folders to Trash
-router.post("/batch-trash", batchTrashItems);
+router.post("/batch-trash", validate(batchTrashSchema), batchTrashItems);
+
+router.use("/:id", validate(itemParamsSchema));
 
 // Get single file details (owner, public, or shared user)
 router.get("/:id", getFileById);
@@ -82,6 +88,6 @@ router.get("/:id/share-user", getFileSharedUsers);
 router.post("/:id/share-user", validate(shareUserSchema), shareWithUser);
 
 // Unshare file from specific user
-router.delete("/:id/share-user/:targetUserId", unshareWithUser);
+router.delete("/:id/share-user/:targetUserId", validate(unshareParamsSchema), unshareWithUser);
 
 export default router;

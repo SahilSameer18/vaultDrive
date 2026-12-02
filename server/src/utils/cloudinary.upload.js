@@ -94,6 +94,7 @@ export const deleteFromCloudinary = async (publicId, resourceType = "image", del
       resource_type: resourceType,
       type: deliveryType,
       invalidate: true,
+      timeout: 15_000,
     });
     
     // Never retry deletion under a different delivery type.

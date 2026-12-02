@@ -7,9 +7,9 @@ mock.module(new URL("../src/utils/cloudinary.upload.js", import.meta.url).href, 
 } });
 const { streamFile } = await import("../src/utils/streamFile.js");
 
-async function withServer(file, callback) {
+async function withServer(file, callback, options) {
   const app = express();
-  app.get("/content", (req, res, next) => streamFile(req, res, file).catch(next));
+  app.get("/content", (req, res, next) => streamFile(req, res, file, options).catch(next));
   app.use((error, req, res, next) => res.status(error.statusCode || 500).json({ message: error.message }));
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
@@ -87,6 +87,44 @@ test("a disconnected HTTP client aborts the upstream fetch", async () => {
         const timer = setTimeout(() => reject(new Error("Upstream was not cancelled")), 1000);
         timer.unref();
       })]);
+    });
+  } finally { globalThis.fetch = original; }
+});
+
+test("malformed and unsatisfiable ranges return 416 without fetching storage", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => assert.fail("Invalid range reached storage");
+  try {
+    await withServer({ name: "video.mp4", mimeType: "video/mp4", size: 100 }, async (url) => {
+      for (const range of ["bytes=100-200", "bytes=10-1", "bytes=-0", "bytes=-", "bytes=0-1,3-4", "invalid"]) {
+        const response = await request(url, { headers: { Range: range } });
+        assert.equal(response.status, 416); assert.equal(response.headers["content-range"], "bytes */100");
+      }
+    });
+  } finally { globalThis.fetch = original; }
+});
+
+test("a storage header timeout aborts upstream and returns 504", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true });
+  });
+  try {
+    await withServer({ name: "file.png", mimeType: "image/png", size: 100 }, async (url) => {
+      const response = await request(url); assert.equal(response.status, 504);
+    }, { timeoutMs: 10 });
+  } finally { globalThis.fetch = original; }
+});
+
+test("upstream 416 responses retain Content-Range and invalid 206 responses fail safely", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(null, { status: 416, headers: { "Content-Range": "bytes */100" } });
+    await withServer({ name: "file.png", mimeType: "image/png", size: 100 }, async (url) => {
+      const response = await request(url, { headers: { Range: "bytes=1-" } });
+      assert.equal(response.status, 416); assert.equal(response.headers["content-range"], "bytes */100");
+      globalThis.fetch = async () => new Response("bad", { status: 206 });
+      assert.equal((await request(url, { headers: { Range: "bytes=1-" } })).status, 502);
     });
   } finally { globalThis.fetch = original; }
 });

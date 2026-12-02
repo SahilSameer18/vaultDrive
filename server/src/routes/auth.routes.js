@@ -17,6 +17,7 @@ import {
   updateProfileSchema,
   changePasswordSchema,
   updateAvatarSchema,
+  refreshSchema,
 } from "../validators/auth.validator.js";
 import validate from "../middlewares/validate.middleware.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
@@ -38,10 +39,10 @@ router.post("/login", loginLimiter, validate(loginSchema), login);
 router.post("/google", loginLimiter, validate(googleLoginSchema), googleLogin);
 
 // Rotate refresh token and issue new access token
-router.post("/refresh", refresh);
+router.post("/refresh", validate(refreshSchema), refresh);
 
 // Invalidate user refresh token session and clear auth cookies
-router.post("/logout", logout);
+router.post("/logout", validate(refreshSchema), logout);
 
 // Fetch current authenticated user profile details
 router.get("/me", authenticate, getMe);
@@ -53,6 +54,6 @@ router.patch("/profile", authenticate, validate(updateProfileSchema), updateProf
 router.patch("/avatar", authenticate, avatarLimiter, validate(updateAvatarSchema), updateAvatar);
 
 // Set or change password (SET for OAuth users, CHANGE for password accounts)
-router.patch("/change-password", authenticate, validate(changePasswordSchema), changePassword);
+router.patch("/change-password", authenticate, loginLimiter, validate(changePasswordSchema), changePassword);
 
 export default router;

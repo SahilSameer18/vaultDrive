@@ -126,7 +126,7 @@ export default function TermsPage() {
                   Session Security
                 </div>
                 <p className="text-xs text-[var(--color-vault-muted)] leading-relaxed">
-                  Changing your password revokes refresh sessions, including the current session. Existing access tokens may remain valid until they expire.
+                  Changing your password keeps this browser signed in and revokes your other sessions. Requests using those sessions or their private file tickets are rejected.
                 </p>
               </div>
             </section>

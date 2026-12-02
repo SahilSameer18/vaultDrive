@@ -33,7 +33,7 @@ export const filesApi = {
     formData.append("overwrite", String(overwrite));
 
     const res = await axios.post(uploadUrl, formData);
-    return res.data.secure_url || res.data.url;
+    return { publicId: res.data.public_id, resourceType: res.data.resource_type };
   },
 
   // Perform direct Cloudinary upload (single for <10MB, chunked for ≥10MB)

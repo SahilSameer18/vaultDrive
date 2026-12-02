@@ -1,14 +1,16 @@
-import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma.js";
 import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
 import {
-  generateAccessToken,
-  generateRefreshToken,
   verifyRefreshToken,
 } from "../utils/jwt.js";
 import { verifyGoogleIdToken } from "../utils/googleAuth.js";
+import { withUserLock } from "../utils/userTransaction.js";
+import { createSession, sessionTokens, matchesRefreshToken, requireSession } from "../utils/sessions.js";
+import { storageUsage, assertQuota, validateAsset } from "../utils/storage.js";
+import { getCloudinaryResource } from "../utils/cloudinary.upload.js";
+import { drainAvatarDeletions } from "../utils/trash.js";
 
 
 // Standard security cookie configurations (lax in dev, none in production for cross-site deployment)
@@ -18,34 +20,14 @@ const getCookieOptions = () => ({
   sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
 });
 
-// Generate JWT tokens and save hashed refresh token in database (O(1) indexed lookup via tokenId)
-const generateAndStoreTokens = async (userId) => {
-  // Prune any stale/expired tokens belonging to this user
-  await prisma.refreshToken.deleteMany({
-    where: {
-      userId,
-      expiresAt: { lt: new Date() },
-    },
-  });
-
-  const tokenId = crypto.randomUUID();
-  const accessToken = generateAccessToken(userId);
-  const refreshToken = generateRefreshToken(userId, tokenId);
-
-  const tokenHash = await bcrypt.hash(refreshToken, 10);
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-
-  await prisma.refreshToken.create({
-    data: {
-      id: tokenId,
-      tokenHash,
-      userId,
-      expiresAt,
-    },
-  });
-
-  return { accessToken, refreshToken };
-};
+const generateAndStoreTokens = (userId, expectedPasswordHash) => withUserLock(userId, async (tx) => {
+  if (expectedPasswordHash !== undefined) {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    if (!user || user.passwordHash !== expectedPasswordHash) throw new ApiError(401, "Credentials changed. Sign in again.");
+  }
+  await tx.refreshToken.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } });
+  return createSession(tx, userId);
+});
 
 // Register a new user account with hashed password and initial token session
 export const register = async (req, res, next) => {
@@ -84,17 +66,8 @@ export const register = async (req, res, next) => {
       },
     });
 
-    const { accessToken, refreshToken } = await generateAndStoreTokens(user.id);
-
-    const cookieOptions = getCookieOptions();
-    res.cookie("accessToken", accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000, // 15 mins
-    });
-    res.cookie("refreshToken", refreshToken, {
-      ...cookieOptions,
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    });
+    const tokens = await generateAndStoreTokens(user.id);
+    setSessionCookies(res, tokens);
 
     return res
       .status(201)
@@ -138,17 +111,8 @@ export const login = async (req, res, next) => {
       throw new ApiError(401, "Invalid credentials");
     }
 
-    const { accessToken, refreshToken } = await generateAndStoreTokens(user.id);
-
-    const cookieOptions = getCookieOptions();
-    res.cookie("accessToken", accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000,
-    });
-    res.cookie("refreshToken", refreshToken, {
-      ...cookieOptions,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    const tokens = await generateAndStoreTokens(user.id, user.passwordHash);
+    setSessionCookies(res, tokens);
 
     const userWithoutPassword = {
       id: user.id,
@@ -176,149 +140,47 @@ export const login = async (req, res, next) => {
 // Rotate refresh token (invalidate old token hash, issue new token pair)
 export const refresh = async (req, res, next) => {
   try {
-    const incomingRefreshToken =
-      req.cookies?.refreshToken || req.body?.refreshToken;
-
-    if (!incomingRefreshToken) {
-      throw new ApiError(401, "Refresh token not provided");
-    }
-
+    const incoming = req.cookies?.refreshToken || req.body?.refreshToken;
     let decoded;
-    try {
-      decoded = verifyRefreshToken(incomingRefreshToken);
-    } catch (err) {
-      throw new ApiError(401, "Invalid or expired refresh token");
-    }
-
-    let matchedToken = null;
-
-    // Fast O(1) indexed lookup if tokenId is present in JWT payload
-    if (decoded.tokenId) {
-      const tokenRecord = await prisma.refreshToken.findUnique({
-        where: { id: decoded.tokenId },
-      });
-
-      if (tokenRecord && tokenRecord.userId === decoded.id) {
-        const isMatch = await bcrypt.compare(
-          incomingRefreshToken,
-          tokenRecord.tokenHash
-        );
-        if (isMatch) {
-          matchedToken = tokenRecord;
-        }
+    try { decoded = verifyRefreshToken(incoming); }
+    catch { throw new ApiError(401, "Invalid or expired refresh token"); }
+    const tokens = await withUserLock(decoded.id, async (tx) => {
+      const current = await requireSession(tx, decoded.tokenId, decoded.id);
+      if (!await matchesRefreshToken(incoming, current.tokenHash)) {
+        throw new ApiError(409, "Session was refreshed in another tab. Retry with the current cookie.");
       }
-    } else {
-      // Legacy fallback: O(N) loop for tokens issued prior to tokenId support
-      const userTokens = await prisma.refreshToken.findMany({
-        where: { userId: decoded.id },
-      });
-
-      for (const tokenRecord of userTokens) {
-        const isMatch = await bcrypt.compare(
-          incomingRefreshToken,
-          tokenRecord.tokenHash
-        );
-        if (isMatch) {
-          matchedToken = tokenRecord;
-          break;
-        }
-      }
-    }
-
-    if (!matchedToken || matchedToken.expiresAt < new Date()) {
-      if (matchedToken) {
-        await prisma.refreshToken.delete({ where: { id: matchedToken.id } });
-      }
-      throw new ApiError(401, "Invalid or expired refresh token");
-    }
-
-    // Invalidate consumed refresh token before issuing a new one
-    await prisma.refreshToken.delete({ where: { id: matchedToken.id } });
-
-    // Issue new token pair
-    const { accessToken, refreshToken: newRefreshToken } =
-      await generateAndStoreTokens(decoded.id);
-
-    const cookieOptions = getCookieOptions();
-    res.cookie("accessToken", accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000,
+      const replacement = sessionTokens(decoded.id, current.id);
+      await tx.refreshToken.update({ where: { id: current.id }, data: { tokenHash: replacement.tokenHash, expiresAt: replacement.expiresAt } });
+      return replacement;
     });
-    res.cookie("refreshToken", newRefreshToken, {
-      ...cookieOptions,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-
-    return res
-      .status(200)
-      .json(
-        new ApiResponse(
-          200,
-          { accessToken },
-          "Access token refreshed successfully"
-        )
-      );
-  } catch (error) {
-    next(error);
-  }
+    setSessionCookies(res, tokens);
+    return res.json(new ApiResponse(200, null, "Session refreshed"));
+  } catch (error) { next(error); }
 };
 
-// Invalidate current refresh token in database and clear client cookies
 export const logout = async (req, res, next) => {
   try {
-    const incomingRefreshToken =
-      req.cookies?.refreshToken || req.body?.refreshToken;
-
-    if (incomingRefreshToken) {
-      try {
-        const decoded = verifyRefreshToken(incomingRefreshToken);
-        
-        if (decoded.tokenId) {
-          const tokenRecord = await prisma.refreshToken.findUnique({
-            where: { id: decoded.tokenId },
-          });
-
-          if (tokenRecord && tokenRecord.userId === decoded.id) {
-            const isMatch = await bcrypt.compare(
-              incomingRefreshToken,
-              tokenRecord.tokenHash
-            );
-            if (isMatch) {
-              await prisma.refreshToken.delete({ where: { id: tokenRecord.id } });
-            }
-          }
-        } else {
-          const userTokens = await prisma.refreshToken.findMany({
-            where: { userId: decoded.id },
-          });
-
-          for (const tokenRecord of userTokens) {
-            const isMatch = await bcrypt.compare(
-              incomingRefreshToken,
-              tokenRecord.tokenHash
-            );
-            if (isMatch) {
-              await prisma.refreshToken.delete({ where: { id: tokenRecord.id } });
-              break;
-            }
-          }
+    const incoming = req.cookies?.refreshToken || req.body?.refreshToken;
+    let decoded;
+    try { decoded = verifyRefreshToken(incoming); } catch { /* Clear expired cookies too. */ }
+    if (decoded?.tokenId) {
+      await withUserLock(decoded.id, async (tx) => {
+        const current = await tx.refreshToken.findUnique({ where: { id: decoded.tokenId } });
+        if (current?.userId === decoded.id && await matchesRefreshToken(incoming, current.tokenHash)) {
+          await tx.refreshToken.deleteMany({ where: { id: current.id, userId: decoded.id } });
         }
-      } catch (err) {
-        // Token invalid/expired; clear cookies regardless
-      }
+      });
     }
-
-    const cookieOptions = getCookieOptions();
-    res.clearCookie("accessToken", cookieOptions);
-    res.clearCookie("refreshToken", cookieOptions);
-
-    return res
-      .status(200)
-      .json(new ApiResponse(200, null, "Logged out successfully"));
-  } catch (error) {
-    next(error);
-  }
+    res.clearCookie("accessToken", getCookieOptions());
+    res.clearCookie("refreshToken", getCookieOptions());
+    return res.json(new ApiResponse(200, null, "Logged out"));
+  } catch (error) { next(error); }
 };
+
+function setSessionCookies(res, tokens) {
+  res.cookie("accessToken", tokens.accessToken, { ...getCookieOptions(), expires: tokens.accessExpiresAt });
+  res.cookie("refreshToken", tokens.refreshToken, { ...getCookieOptions(), expires: tokens.expiresAt });
+}
 
 // Get current authenticated user profile
 export const getMe = async (req, res, next) => {
@@ -407,17 +269,8 @@ export const googleLogin = async (req, res, next) => {
       }
     }
 
-    const { accessToken, refreshToken } = await generateAndStoreTokens(user.id);
-
-    const cookieOptions = getCookieOptions();
-    res.cookie("accessToken", accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000,
-    });
-    res.cookie("refreshToken", refreshToken, {
-      ...cookieOptions,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    const tokens = await generateAndStoreTokens(user.id);
+    setSessionCookies(res, tokens);
 
     const userWithoutPassword = {
       id: user.id,
@@ -503,15 +356,18 @@ export const changePassword = async (req, res, next) => {
       }
     }
 
-    // Hash new password and save
     const newHash = await bcrypt.hash(newPassword, 12);
-    await prisma.user.update({
-      where: { id: userId },
-      data: { passwordHash: newHash },
+    const tokens = await withUserLock(userId, async (tx) => {
+      await requireSession(tx, req.sessionId, userId);
+      const current = await tx.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+      if (current.passwordHash !== user.passwordHash) throw new ApiError(409, "Password changed during this request. Retry.");
+      await tx.user.update({ where: { id: userId }, data: { passwordHash: newHash } });
+      await tx.refreshToken.deleteMany({ where: { userId, id: { not: req.sessionId } } });
+      const replacement = sessionTokens(userId, req.sessionId);
+      await tx.refreshToken.update({ where: { id: req.sessionId }, data: { tokenHash: replacement.tokenHash, expiresAt: replacement.expiresAt } });
+      return replacement;
     });
-
-    // Invalidate all existing refresh tokens (forces re-login on all other devices)
-    await prisma.refreshToken.deleteMany({ where: { userId } });
+    setSessionCookies(res, tokens);
 
     const message = user.passwordHash
       ? "Password changed successfully. Other sessions have been signed out."
@@ -526,33 +382,36 @@ export const changePassword = async (req, res, next) => {
 // ─── Update / Remove Avatar ──────────────────────────────────────────────────
 export const updateAvatar = async (req, res, next) => {
   try {
-    const { avatarUrl } = req.body;
     const userId = req.user.id;
-
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: { avatarUrl: avatarUrl ? avatarUrl.trim() : null },
-      select: {
-        id: true,
-        email: true,
-        username: true,
-        avatarUrl: true,
-        createdAt: true,
-        passwordHash: true,
-      },
+    const { publicId } = req.body;
+    let asset;
+    if (publicId) {
+      if (!publicId.startsWith(`vaultAvatars/${userId}/`)) throw new ApiError(403, "Avatar does not belong to this account");
+      asset = await getCloudinaryResource(publicId, "image", "upload");
+    }
+    const updated = await withUserLock(userId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (publicId && user.avatarPublicId === publicId) return user;
+      let pending;
+      if (publicId) {
+        pending = await tx.pendingUpload.findUnique({ where: { publicId } });
+        if (!pending || pending.userId !== userId || pending.purpose !== "avatar" || pending.consumedAt || pending.expiresAt <= new Date()) {
+          throw new ApiError(409, "Avatar upload is missing, consumed, or expired");
+        }
+        validateAsset(asset, pending, "upload");
+        const usage = await storageUsage(tx, userId);
+        assertQuota(usage.totalBytes - pending.size + asset.bytes);
+        await tx.pendingUpload.update({ where: { id: pending.id }, data: { consumedAt: new Date() } });
+      }
+      if (user.avatarPublicId) {
+        await tx.assetDeletion.upsert({ where: { publicId: user.avatarPublicId }, update: {},
+          create: { userId, publicId: user.avatarPublicId, size: user.avatarSize, resourceType: "image", deliveryType: "upload" } });
+      }
+      return tx.user.update({ where: { id: userId }, data: {
+        avatarUrl: publicId ? asset.secure_url : null, avatarPublicId: publicId || null, avatarSize: publicId ? asset.bytes : 0 } });
     });
-
-    const { passwordHash, ...user } = updated;
-    const message = avatarUrl
-      ? "Profile picture updated successfully"
-      : "Profile picture removed successfully";
-
-    return res
-      .status(200)
-      .json(new ApiResponse(200, { user: { ...user, hasPassword: !!passwordHash } }, message));
-  } catch (error) {
-    next(error);
-  }
+    await drainAvatarDeletions(userId).catch(() => {}); // Durable cleanup can be retried independently of profile saving.
+    const { passwordHash, avatarPublicId, avatarSize, ...user } = updated;
+    return res.json(new ApiResponse(200, { user: { ...user, hasPassword: !!passwordHash } }, publicId ? "Profile picture updated" : "Profile picture removed"));
+  } catch (error) { next(error); }
 };
-
-

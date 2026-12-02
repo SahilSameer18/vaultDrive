@@ -153,9 +153,9 @@ export default function ProfilePage() {
     setUploadingAvatar(true);
     addToast("Uploading profile picture...", "info");
     try {
-      const avatarUrl = await filesApi.uploadAvatarToCloudinary(file);
-      if (!avatarUrl) throw new Error("Cloudinary did not return a valid image URL");
-      const res = await authApi.updateAvatar({ avatarUrl });
+      const uploaded = await filesApi.uploadAvatarToCloudinary(file);
+      if (!uploaded.publicId) throw new Error("Storage did not return an uploaded image");
+      const res = await authApi.updateAvatar(uploaded);
       updateUser(res.data.data.user);
       addToast("Profile picture updated successfully!", "success");
     } catch (err) {

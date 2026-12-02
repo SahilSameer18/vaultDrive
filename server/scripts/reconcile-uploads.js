@@ -1,6 +1,7 @@
 import "dotenv/config";
 import prisma from "../src/lib/prisma.js";
 import { deleteFromCloudinary } from "../src/utils/cloudinary.upload.js";
+import { drainAvatarDeletions } from "../src/utils/trash.js";
 
 const apply = process.argv.includes("--apply");
 try {
@@ -17,13 +18,14 @@ try {
       const file = await tx.file.findUnique({ where: { publicId: current.publicId } });
       if (file) return false;
       for (const type of ["image", "video", "raw"]) {
-        await deleteFromCloudinary(current.publicId, type, "authenticated");
+        await deleteFromCloudinary(current.publicId, type, current.purpose === "avatar" ? "upload" : "authenticated");
       }
       await tx.pendingUpload.delete({ where: { id: current.id } });
       return true;
     }, { timeout: 30_000 });
     console.log(`${removed ? "Reconciled" : "Skipped referenced or changed"} upload ${upload.id}`);
   }
+  if (apply) await drainAvatarDeletions();
 } catch (error) {
   console.error("Upload reconciliation failed:", error.message);
   process.exitCode = 1;

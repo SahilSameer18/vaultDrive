@@ -1,15 +1,19 @@
 import prisma from "../lib/prisma.js";
 import ApiError from "../utils/ApiError.js";
 import ApiResponse from "../utils/ApiResponse.js";
+import { withUserLock } from "../utils/userTransaction.js";
+import { trashItems } from "../utils/trash.js";
 
 // Helper function to check if targetParentId is a subfolder/descendant of folderId (prevents circular loops)
-const checkCircularDependency = async (folderId, targetParentId) => {
+const checkCircularDependency = async (folderId, targetParentId, db) => {
+  const seen = new Set();
   let currentParentId = targetParentId;
   while (currentParentId) {
-    if (currentParentId === folderId) {
+    if (currentParentId === folderId || seen.has(currentParentId)) {
       return true; // Cycle detected: target parent is a descendant of folderId
     }
-    const parentFolder = await prisma.folder.findUnique({
+    seen.add(currentParentId);
+    const parentFolder = await db.folder.findUnique({
       where: { id: currentParentId },
       select: { parentId: true },
     });
@@ -19,83 +23,61 @@ const checkCircularDependency = async (folderId, targetParentId) => {
   return false;
 };
 
-// Helper function to collect a folder ID and all its recursive descendant folder IDs
-export const getAllDescendantFolderIds = async (folderId, userId) => {
-  const allFolders = await prisma.folder.findMany({
-    where: { userId },
-    select: { id: true, parentId: true },
-  });
-
-  const descendantIds = [folderId];
-  const queue = [folderId];
-
-  while (queue.length > 0) {
-    const currentId = queue.shift();
-    const children = allFolders.filter((f) => f.parentId === currentId);
-    for (const child of children) {
-      if (!descendantIds.includes(child.id)) {
-        descendantIds.push(child.id);
-        queue.push(child.id);
-      }
-    }
-  }
-
-  return descendantIds;
-};
-
 // Create a new folder under root or inside a parent folder
 export const createFolder = async (req, res, next) => {
   try {
     const { name, parentId } = req.body;
     const userId = req.user.id;
-
-    const trimmedName = name ? name.trim() : "";
-    if (!trimmedName) {
-      throw new ApiError(400, "Folder name cannot be empty");
-    }
-
-    // Normalize parentId string ("root" or "null" -> null)
-    const normalizedParentId =
-      parentId === "root" || parentId === "null" || !parentId
-        ? null
-        : parentId;
-
-    // Validate parent folder ownership if parentId is provided
-    if (normalizedParentId) {
-      const parentFolder = await prisma.folder.findUnique({
-        where: { id: normalizedParentId },
-      });
-      if (!parentFolder || parentFolder.userId !== userId || parentFolder.deletedAt) {
-        throw new ApiError(404, "Parent folder not found or in trash");
+    const folder = await withUserLock(userId, async (tx) => {
+      const trimmedName = name ? name.trim() : "";
+      if (!trimmedName) {
+        throw new ApiError(400, "Folder name cannot be empty");
       }
-    }
 
-    // Prevent duplicate folder names under the same active parent directory
-    const existingFolder = await prisma.folder.findFirst({
-      where: {
-        userId,
-        parentId: normalizedParentId,
-        deletedAt: null,
-        name: {
-          equals: trimmedName,
-          mode: "insensitive",
+      // Normalize parentId string ("root" or "null" -> null)
+      const normalizedParentId =
+        parentId === "root" || parentId === "null" || !parentId
+          ? null
+          : parentId;
+
+      // Validate parent folder ownership if parentId is provided
+      if (normalizedParentId) {
+        const parentFolder = await tx.folder.findUnique({
+          where: { id: normalizedParentId },
+        });
+        if (!parentFolder || parentFolder.userId !== userId || parentFolder.deletedAt || parentFolder.purgeRequestedAt) {
+          throw new ApiError(404, "Parent folder not found or in trash");
+        }
+      }
+
+      // Prevent duplicate folder names under the same active parent directory
+      const existingFolder = await tx.folder.findFirst({
+        where: {
+          userId,
+          parentId: normalizedParentId,
+          deletedAt: null,
+          name: {
+            equals: trimmedName,
+            mode: "insensitive",
+          },
         },
-      },
-    });
+      });
 
-    if (existingFolder) {
-      throw new ApiError(
-        400,
-        `A folder named "${trimmedName}" already exists in this directory`
-      );
-    }
+      if (existingFolder) {
+        throw new ApiError(
+          400,
+          `A folder named "${trimmedName}" already exists in this directory`
+        );
+      }
 
-    const folder = await prisma.folder.create({
-      data: {
-        name: trimmedName,
-        userId,
-        parentId: normalizedParentId,
-      },
+      const folder = await tx.folder.create({
+        data: {
+          name: trimmedName,
+          userId,
+          parentId: normalizedParentId,
+        },
+      });
+      return folder;
     });
 
     return res
@@ -110,7 +92,7 @@ export const createFolder = async (req, res, next) => {
 export const getFolders = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const { parentId } = req.query;
+    const { parentId } = req.validated.query;
 
     const whereClause = { userId, deletedAt: null };
     if (parentId === "root" || parentId === "null") {
@@ -187,7 +169,9 @@ export const getFolderById = async (req, res, next) => {
     const breadcrumbs = [];
     let currId = folder.parentId;
 
-    while (currId && folderMap.has(currId)) {
+    const seen = new Set();
+    while (currId && folderMap.has(currId) && !seen.has(currId)) {
+      seen.add(currId);
       const p = folderMap.get(currId);
       breadcrumbs.unshift({ id: p.id, name: p.name });
       currId = p.parentId;
@@ -213,75 +197,78 @@ export const updateFolder = async (req, res, next) => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
-    const { name, parentId } = req.body;
+    const updatedFolder = await withUserLock(userId, async (tx) => {
+      const { name, parentId } = req.body;
 
-    const folder = await prisma.folder.findUnique({ where: { id } });
-    if (!folder || folder.userId !== userId || folder.deletedAt) {
-      throw new ApiError(404, "Folder not found or in trash");
-    }
-
-    const targetName = name !== undefined ? name.trim() : folder.name;
-    if (!targetName) {
-      throw new ApiError(400, "Folder name cannot be empty");
-    }
-
-    const targetParentId =
-      parentId !== undefined
-        ? parentId === "root" || parentId === "null" || !parentId
-          ? null
-          : parentId
-        : folder.parentId;
-
-    // If moving to a new parent folder, validate parent and check for circular dependency
-    if (parentId !== undefined && targetParentId !== folder.parentId) {
-      if (targetParentId === id) {
-        throw new ApiError(400, "A folder cannot be its own parent");
+      const folder = await tx.folder.findUnique({ where: { id } });
+      if (!folder || folder.userId !== userId || folder.deletedAt || folder.purgeRequestedAt) {
+        throw new ApiError(404, "Folder not found or in trash");
       }
-      if (targetParentId !== null) {
-        const targetParent = await prisma.folder.findUnique({
-          where: { id: targetParentId },
-        });
-        if (!targetParent || targetParent.userId !== userId || targetParent.deletedAt) {
-          throw new ApiError(404, "Target parent folder not found or in trash");
+
+      const targetName = name !== undefined ? name.trim() : folder.name;
+      if (!targetName) {
+        throw new ApiError(400, "Folder name cannot be empty");
+      }
+
+      const targetParentId =
+        parentId !== undefined
+          ? parentId === "root" || parentId === "null" || !parentId
+            ? null
+            : parentId
+          : folder.parentId;
+
+      // If moving to a new parent folder, validate parent and check for circular dependency
+      if (parentId !== undefined && targetParentId !== folder.parentId) {
+        if (targetParentId === id) {
+          throw new ApiError(400, "A folder cannot be its own parent");
         }
-        // Check if targetParent is a descendant of folder (cycle prevention)
-        const isCycle = await checkCircularDependency(id, targetParentId);
-        if (isCycle) {
-          throw new ApiError(
-            400,
-            "Cannot move a folder into one of its own subfolders (circular dependency)"
-          );
+        if (targetParentId !== null) {
+          const targetParent = await tx.folder.findUnique({
+            where: { id: targetParentId },
+          });
+          if (!targetParent || targetParent.userId !== userId || targetParent.deletedAt || targetParent.purgeRequestedAt) {
+            throw new ApiError(404, "Target parent folder not found or in trash");
+          }
+          // Check if targetParent is a descendant of folder (cycle prevention)
+          const isCycle = await checkCircularDependency(id, targetParentId, tx);
+          if (isCycle) {
+            throw new ApiError(
+              400,
+              "Cannot move a folder into one of its own subfolders (circular dependency)"
+            );
+          }
         }
       }
-    }
 
-    // Prevent duplicate folder names under the target parent directory
-    const existingFolder = await prisma.folder.findFirst({
-      where: {
-        userId,
-        parentId: targetParentId,
-        deletedAt: null,
-        name: {
-          equals: targetName,
-          mode: "insensitive",
+      // Prevent duplicate folder names under the target parent directory
+      const existingFolder = await tx.folder.findFirst({
+        where: {
+          userId,
+          parentId: targetParentId,
+          deletedAt: null,
+          name: {
+            equals: targetName,
+            mode: "insensitive",
+          },
+          id: { not: id }, // Exclude current folder being updated
         },
-        id: { not: id }, // Exclude current folder being updated
-      },
-    });
+      });
 
-    if (existingFolder) {
-      throw new ApiError(
-        400,
-        `A folder named "${targetName}" already exists in the target directory`
-      );
-    }
+      if (existingFolder) {
+        throw new ApiError(
+          400,
+          `A folder named "${targetName}" already exists in the target directory`
+        );
+      }
 
-    const updatedFolder = await prisma.folder.update({
-      where: { id },
-      data: {
-        ...(name !== undefined && { name: targetName }),
-        ...(parentId !== undefined && { parentId: targetParentId }),
-      },
+      const updatedFolder = await tx.folder.update({
+        where: { id },
+        data: {
+          ...(name !== undefined && { name: targetName }),
+          ...(parentId !== undefined && { parentId: targetParentId }),
+        },
+      });
+      return updatedFolder;
     });
 
     return res
@@ -301,40 +288,7 @@ export const updateFolder = async (req, res, next) => {
 // Soft delete a folder and all its descendant subfolders & files (moves entire tree to Trash together!)
 export const deleteFolder = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const userId = req.user.id;
-
-    const folder = await prisma.folder.findUnique({ where: { id } });
-    if (!folder || folder.userId !== userId) {
-      throw new ApiError(404, "Folder not found");
-    }
-
-    // Collect all recursive descendant folder IDs
-    const allFolderIds = await getAllDescendantFolderIds(id, userId);
-    const now = new Date();
-
-    // Transactionally soft delete folder, subfolders, and all files inside them
-    await prisma.$transaction([
-      prisma.file.updateMany({
-        where: { folderId: { in: allFolderIds }, userId },
-        data: { deletedAt: now },
-      }),
-      prisma.folder.updateMany({
-        where: { id: { in: allFolderIds }, userId },
-        data: { deletedAt: now },
-      }),
-    ]);
-
-    return res
-      .status(200)
-      .json(
-        new ApiResponse(
-          200,
-          { trashedFolderCount: allFolderIds.length },
-          "Folder and all contents moved to Trash successfully"
-        )
-      );
-  } catch (error) {
-    next(error);
-  }
+    const result = await trashItems(req.user.id, [], [req.params.id]);
+    return res.json(new ApiResponse(200, result, "Folder and active contents moved to Trash"));
+  } catch (error) { next(error); }
 };

@@ -87,11 +87,11 @@ flowchart TD
 ## ✨ Features
 
 ### 🗑️ Soft Delete & Trash Recovery
-- **Recursive Soft Delete**: Deleting a folder updates `deletedAt` timestamps across the folder and all descendant subfolders and files in a single transaction.
+- **Recursive Soft Delete**: Deleting a folder marks its active descendants in one transaction with a shared deletion batch. Items already in Trash keep their original deletion history.
 - **Hierarchical View**: The `/trash` route lists top-level trashed items. Nested files and subfolders remain grouped inside their parent folder card.
 - **Folder Inspection**: Trashed folders can be opened in read-only mode to view contents.
-- **Smart Restore**: Restoring a folder restores all contained subfolders and files. Restoring an individual file whose parent is missing or trashed automatically re-parents to **Root (`/dashboard`)**.
-- **Permanent Purge**: Single-item deletion and "Empty Trash" destroy assets on Cloudinary and hard-delete rows in PostgreSQL.
+- **Smart Restore**: Restoring a folder restores items from the same deletion batch; independently trashed items stay in Trash. Files and folders whose parent is missing or trashed return to **Root (`/dashboard`)**.
+- **Permanent Purge**: Single-item deletion and "Empty Trash" use three storage deletion workers. Only successfully deleted assets lose their database records and quota charge. Failed items remain visible for retry; items whose permanent deletion has started cannot be restored.
 
 ### 🔍 Server-Side Search & Multi-Field Sorting
 - **PostgreSQL Search**: Case-insensitive text search using Prisma `contains` (`mode: "insensitive"`).
@@ -103,10 +103,10 @@ flowchart TD
 - **UI Controls**: Items-per-page selector (`10`, `20`, `50`, `100`), page navigation buttons, and auto-hiding when content fits on a single page.
 
 ### 🔐 Authentication & Session Management
-- **Dual-Token System with $O(1)$ Lookup**: 15-minute access tokens and 7-day refresh tokens stored as bcrypt hashes in PostgreSQL, delivered via `httpOnly` secure cookies.
+- **Dual-Token System with $O(1)$ Lookup**: 15-minute access tokens and 7-day refresh tokens delivered through HttpOnly cookies. PostgreSQL stores a SHA-256 hash of each complete refresh token; legacy bcrypt hashes upgrade on rotation.
 - **$O(1)$ Indexed Token Resolution**: JWT payload embeds a unique `tokenId`, enabling direct primary-key database lookups on `/auth/refresh` and `/auth/logout` to eliminate $O(N)$ CPU-expensive bcrypt loops across multi-device sessions.
 - **Google OAuth 2.0**: ID token verification via `google-auth-library` with relational `OAuthAccount` schema. Matching emails are never automatically merged into an existing account.
-- **Token Rotation**: Axios interceptor handles `401 Unauthorized` responses and queues concurrent requests during token refresh using a mutex queue.
+- **Token Rotation**: Refresh rotation is atomic. The Axios interceptor queues concurrent requests, coordinates browser tabs with Web Locks where available, and clears authentication state when refresh returns `401`. Tokens are not returned in refresh JSON.
 - **Rate Limiting**: Auth endpoints limited to 10 requests per 15 minutes; global API limited to 500 requests per 15 minutes.
 
 ### 📁 Folder & Workspace Navigation
@@ -127,13 +127,14 @@ flowchart TD
   - 🗑️ **Atomic Batch Move-to-Trash**: Moves multiple selected files, folders, and recursive descendant subtrees to Trash in a single database transaction (`POST /api/v1/files/batch-trash`).
   - 📥 **Sequential Batch Download**: Automatically downloads all selected files sequentially with popup-guard pacing.
 - **Chunked Uploads**: Slices files ≥10MB into chunks with exponential backoff retries.
-- **Storage Usage Checks**: File sizes are checked against the 1 GB quota before signing and during confirmation using provider-verified metadata.
+- **Storage Usage Checks**: A per-user database lock serializes reservations and confirmation against the 1 GiB quota. Usage includes active files, Trash, tracked avatars, pending uploads, and deferred avatar cleanup. File uploads require a declared size of at most 100 MiB; confirmation verifies actual bytes against both the reservation and the limit. Up to 20 unconfirmed uploads may be outstanding.
 - **Visibility Toggle**: Switches files between `PRIVATE` and `PUBLIC`.
 - **Drag-and-Drop**: Whole-page drag-and-drop overlay with batch file detection.
 
 ### 🔔 Sharing & Permissions Management
-- **Authorized File Delivery**: Owner and recipient API responses use 15-minute file tickets instead of raw storage URLs. Each content request rechecks current permissions.
+- **Authorized File Delivery**: Owner and recipient API responses use 15-minute file tickets instead of raw storage URLs. Each content request rechecks current permissions and the issuing session.
 - **Zero-Leak Gatekeeper Streaming Proxy (`/share/:shareToken/content`)**: Public share links never expose raw Cloudinary URLs to the client. Previews and downloads stream server-side through a single gatekeeper checkpoint with short-lived (1-hour), file-scoped JWT access tickets (`?access=<jwt>`), isolated secret verification (`SHARE_ACCESS_TOKEN_SECRET`), live `Content-Length` headers, and `Cache-Control: no-store`.
+- **Bounded Streaming**: Storage requests abort on client disconnect or 30 seconds without upstream activity. Single byte ranges are validated; unsatisfiable ranges return `416`.
 - **RFC 5987 / RFC 6266 Headers**: Dual ASCII & UTF-8 filename encoding with conditional `Content-Disposition: attachment` when `?action=download` is passed.
 - **HEAD-Probe Token Auto-Recovery**: Client-side media players transparently probe 401/403 expirations via `HEAD` requests and silently re-mint fresh access tickets without disrupting viewing.
 - **"Shared with Me" Dashboard (`/shared`)**: Dedicated view for all files shared with the user by other VaultDrive accounts.
@@ -148,6 +149,10 @@ flowchart TD
 - **Continuous 24-Hour Schedule**: Scheduled maintenance interval for active server sessions.
 - **In-Session Pruning**: Authenticating sessions (login, register, Google OAuth, token refresh) prune stale tokens for that user before generating new tokens.
 
+### 🧹 Upload and Avatar Cleanup
+- Cancelled and expired uploads keep their quota reservation until their assets are reconciled. `npm run uploads:reconcile` previews expired uploads; `npm run uploads:reconcile -- --apply` removes them and retries queued avatar deletions. Run this periodically in your deployment.
+- Avatar cleanup also runs after avatar replacement or removal. Provider failures leave durable records for the next retry.
+
 ### 👁️ Inline Multi-Format Media & Document Previews
 - **Rich In-Browser Media Previews**: React portal overlays for Images (`.png`, `.jpg`, `.webp`, `.svg`, `.gif`), HTML5 Videos (`.mp4`, `.webm`, `.mov`), and Audio (`.mp3`, `.wav`, `.ogg`).
 - **Document Access**: Embedded PDF previews and downloads for Office documents.
@@ -159,11 +164,11 @@ flowchart TD
 
 ### 👤 Account Profile & Security Management
 - **Custom Profile Pictures & Avatars**: Upload custom avatar images (`.png`, `.jpg`, `.webp` up to 5MB) directly to Cloudinary from `/profile` (`PATCH /api/v1/auth/avatar`), sync Google profile photos automatically for OAuth users, or revert to initial letter monograms anytime.
-- **Server-Side Avatar Guards**: Backend validates `mimeType` against strict static image formats (`image/jpeg`, `image/png`, `image/webp`), caps avatar signatures at 5MB, and rate limits avatar changes to **4 uploads per 1 hour**.
+- **Server-Side Avatar Guards**: Backend validates `mimeType` against strict static image formats (`image/jpeg`, `image/png`, `image/webp`), verifies provider identity, format, ownership, and bytes against a pending avatar reservation, caps uploads at 5 MiB, and rate limits avatar changes to **4 uploads per 1 hour**. Replaced avatars enter a durable cleanup queue; their bytes remain charged until deletion succeeds.
 - **Global `<UserAvatar />` Component**: Reusable circular avatar with automatic fallback to gold-accent monogram badges if an image fails to load.
 - **Profile Updates**: Direct username modification (`PATCH /api/v1/auth/profile`) with real-time uniqueness validation.
 - **Dual-Mode Password Security**: Google OAuth users can set a password to enable hybrid (Google + Email/Password) login. Existing password users must verify their current password via bcrypt before updating (`PATCH /api/v1/auth/change-password`).
-- **Refresh Session Revocation**: Changing a password purges refresh tokens, including the current browser's. Already issued access tokens remain valid until expiry.
+- **Session Revocation**: Changing or setting a password preserves the current browser session and revokes other sessions. Access tokens and private file tickets from revoked sessions fail on subsequent requests.
 
 ### 📊 Storage & Analytics Dashboard
 - **Visual Analytics Page (`/storage`)**: Category highlight cards (Documents, Images, Media, Other Files), circular SVG donut ring chart, and free space indicators.
@@ -194,12 +199,12 @@ flowchart TD
 | Layer | Implementation Details |
 | :--- | :--- |
 | **HTTP Headers** | `helmet()` with tailored CSP whitelisting `self`, `*.cloudinary.com` (for direct uploads, avatars & authenticated in-vault media), `*.googleusercontent.com` (Google avatars), and `docs.google.com` (Office docs viewer). HSTS enabled in production. |
-| **Authentication** | Dual-token JWT; refresh tokens stored as bcrypt hashes. Tokens use HttpOnly cookies; the refresh response also currently contains the access token. |
+| **Authentication** | Dual-token JWT with full-token SHA-256 refresh hashes. Tokens use HttpOnly cookies and are omitted from refresh JSON. |
 | **Token Lifecycle Cleanup** | Global expired token sweep on server boot (for Render sleep cycles), continuous 24h interval, and per-user stale token purge on session auth. |
-| **Session Invalidation**| Password changes purge all existing refresh token records for the user across all devices. |
+| **Session Invalidation**| Password changes preserve the current session and revoke other sessions. Authenticated API requests and private file tickets check session state. |
 | **Trash Access Guard** | Public share links, shared-with-me, and permanent delete endpoints return `404` for non-trashed or unauthorized assets. |
 | **Input Sanitization** | `sanitizeFilename()` strips path traversal and invalid characters before upload. |
-| **Payload Validation** | Zod schemas validate authentication, upload, file-edit, and folder request bodies. |
+| **Payload Validation** | Zod validates bodies, path IDs, and list queries. File lists allow up to 100 items per page; batch trash accepts at most 100 selected IDs. Parsed query data is stored separately for Express 5 compatibility. |
 | **Access Control (IDOR)** | `file.userId === req.user.id` verified on mutating operations. |
 | **Sharing Authorization** | Three-tier check: owner → public (`isPublic`) → shared (`SharedFile` record). |
 | **Cycle Guard** | Iterative traversal blocks circular folder moves. |
@@ -216,8 +221,8 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Trash Handling** | Soft delete via `deletedAt` timestamp | Prevents accidental data loss and keeps trashed items grouped |
 | **Restore Fallback** | Re-parent to root if parent folder is missing | Prevents orphaned references to deleted directories |
-| **Refresh Tokens** | Bcrypt hash in database with embedded `tokenId` | Database breach does not expose usable refresh tokens; $O(1)$ indexed lookup eliminates CPU-heavy iteration |
-| **401 Handling** | Queue-based Axios interceptor | Prevents multiple concurrent refresh calls via a mutex queue |
+| **Refresh Tokens** | SHA-256 hash in database with embedded `tokenId` | Database breach does not expose usable refresh tokens; $O(1)$ indexed lookup eliminates CPU-heavy iteration |
+| **401 Handling** | Queue-based Axios interceptor and cross-tab Web Locks | Coordinates refresh attempts and handles expired sessions without leaving stale signed-in UI |
 | **Upload Pipeline** | Direct signed uploads to Cloudinary | Transfers file bytes directly from the browser and supports chunked uploads |
 | **Upload Verification** | Fail-closed Cloudinary Admin API query | Confirms asset identity and provider metadata before persistence |
 | **Search & Sort** | PostgreSQL indexes and query parameters | Offloads sorting and filtering from browser runtime |
@@ -311,7 +316,9 @@ cd client && npm run dev
 Open `http://localhost:5173` in your browser.
 
 For existing installations, see the [deployment guide](server/PHASE_ONE_ROLLOUT.md)
-for migration history, storage conversion, and CDN invalidation instructions.
+for migration history, storage conversion, and CDN invalidation instructions. The
+[storage and session deployment guide](server/STORAGE_AND_SESSIONS_ROLLOUT.md) covers
+quota reservations, avatar cleanup, and session compatibility.
 
 ### 5. Development Checks
 
@@ -320,6 +327,7 @@ cd server
 npm test
 npx prisma validate
 cd ../client
+npm test
 npm run lint
 npm run build
 ```
@@ -342,7 +350,7 @@ Server tests use Node's built-in test runner and PGlite for embedded PostgreSQL 
 | `POST` | `/api/v1/auth/logout` | 🔒 Protected | Revoke token and clear cookies |
 | `GET` | `/api/v1/auth/me` | 🔒 Protected | Get current user profile |
 | `PATCH` | `/api/v1/auth/profile` | 🔒 Protected | Update profile username |
-| `PATCH` | `/api/v1/auth/avatar` | 🔒 Protected | Update or remove profile picture avatar |
+| `PATCH` | `/api/v1/auth/avatar` | 🔒 Protected | Confirm verified avatar (`{ publicId, resourceType: "image" }`) or remove (`{ avatarUrl: null }`) |
 | `PATCH` | `/api/v1/auth/change-password` | 🔒 Protected | Set or change password with verification |
 
 ### Folders
@@ -361,7 +369,7 @@ Server tests use Node's built-in test runner and PGlite for embedded PostgreSQL 
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/files` | 🔒 Protected | List files (`?folderId`, `?search`, `?sortBy`, `?sortOrder`, `?page`, `?limit`) |
 | `GET` | `/api/v1/files/storage-stats` | 🔒 Protected | Get aggregated storage quota and category breakdown from database |
-| `POST` | `/api/v1/files/sign-upload` | 🔒 Protected | Request signed parameters for a Cloudinary upload |
+| `POST` | `/api/v1/files/sign-upload` | 🔒 Protected | Reserve bytes and request signed upload parameters (`filename`, `mimeType`, `size`, optional `folderId`, `purpose: "file"` or `"avatar"`) |
 | `POST` | `/api/v1/files/confirm-upload` | 🔒 Protected | Confirm upload and save file metadata |
 | `GET` | `/api/v1/files/:id` | 🔒 Protected | Get file by ID |
 | `GET` / `HEAD` | `/api/v1/files/:id/content` | Scoped file ticket | Recheck live owner/recipient/public access and stream protected content |
@@ -386,7 +394,7 @@ Server tests use Node's built-in test runner and PGlite for embedded PostgreSQL 
 | `GET` | `/api/v1/trash/folder/:id` | 🔒 Protected | Inspect trashed folder contents |
 | `PATCH` | `/api/v1/trash/:id/restore` | 🔒 Protected | Restore item with parent fallback |
 | `DELETE` | `/api/v1/trash/:id` | 🔒 Protected | Permanently delete item |
-| `DELETE` | `/api/v1/trash/empty` | 🔒 Protected | Empty trash and reclaim storage quota |
+| `DELETE` | `/api/v1/trash/empty` | 🔒 Protected | Empty trash; provider failures return `503` with partial results for retry |
 
 ### Notifications
 
@@ -407,7 +415,9 @@ User
  ├── folders[]        (one-to-many, active & trashed)
  ├── sharedFiles[]    (files shared with this user)
  ├── notifications[]  (recipient notifications)
- ├── refreshTokens[]  (bcrypt-hashed, multi-device)
+ ├── refreshTokens[]  (full-token SHA-256 hashes, multi-device)
+ ├── pendingUploads[] (reserved bytes and upload purpose)
+ ├── assetDeletions[] (durable avatar cleanup queue)
  └── oauthAccounts[]  (multi-provider OAuth bindings)
 
 OAuthAccount

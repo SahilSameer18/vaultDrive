@@ -1,6 +1,7 @@
 import { verifyAccessToken } from "../utils/jwt.js";
 import ApiError from "../utils/ApiError.js";
 import prisma from "../lib/prisma.js";
+import { requireSession } from "../utils/sessions.js";
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -13,6 +14,8 @@ export const authenticate = async (req, res, next) => {
     }
 
     const decoded = verifyAccessToken(token);
+    await requireSession(prisma, decoded.sessionId, decoded.id);
+    req.sessionId = decoded.sessionId;
 
     const dbUser = await prisma.user.findUnique({
       where: { id: decoded.id },
