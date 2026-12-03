@@ -27,7 +27,7 @@ before(async () => {
   vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [react()],
     server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   for (const [name, path] of Object.entries({ request: 'hooks/useLatestRequest.js', files: 'hooks/useFiles.js', folders: 'hooks/useFolders.js',
-    search: 'context/SearchContext.jsx', filesApi: 'api/files.api.js', foldersApi: 'api/folders.api.js', queue: 'utils/uploadQueue.js',
+    uploads: 'context/UploadContext.jsx', search: 'context/SearchContext.jsx', filesApi: 'api/files.api.js', foldersApi: 'api/folders.api.js', queue: 'utils/uploadQueue.js',
     content: 'utils/content.js', download: 'utils/download.js', dialog: 'components/folder/CreateFolderModal.jsx', upload: 'components/file/UploadModal.jsx',
     drop: 'components/file/DropzoneOverlay.jsx', preview: 'components/file/FilePreviewModal.jsx', share: 'components/file/ShareModal.jsx',
     pagination: 'components/ui/PaginationControls.jsx', errors: 'utils/apiError.js', dashboard: 'pages/DashboardPage.jsx', storage: 'pages/StoragePage.jsx', auth: 'context/AuthContext.jsx', toast: 'components/ui/Toast.jsx', authApi: 'api/auth.api.js', layout: 'app.layout.jsx', menu: 'components/file/FileSortDropdown.jsx' })) modules[name] = await load(path);
@@ -127,13 +127,17 @@ test('dialogs expose semantics, trap focus, close with Escape, and restore the t
 
 test('modal file drops queue once and cannot reach the background uploader', async () => {
   let background=0;
-  await mount(React.createElement(React.Fragment,null,React.createElement(modules.drop.default,{onFileDropped:()=>background++}),React.createElement(modules.upload.default,{isOpen:true,onClose:()=>{}})));
-  const zone=document.querySelector('[aria-label="Choose files to upload"]');const event=new window.Event('drop',{bubbles:true,cancelable:true});
-  Object.defineProperty(event,'dataTransfer',{value:{files:[{name:'local.txt',size:5},{name:'second.txt',size:5}],types:['Files']}});
-  await act(async()=>zone.dispatchEvent(event)); assert.equal(background,0); assert.match(document.body.textContent,/local.txt/);
-  const second=document.querySelectorAll('[role=listitem]')[1];
-  await act(async()=>second.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowUp',altKey:true,bubbles:true,cancelable:true})));
-  assert.match(document.querySelector('[role=listitem]').getAttribute('aria-label'),/^second.txt/);
+  const auth=modules.authApi.authApi, original=auth.getMe;
+  auth.getMe=async()=>({data:{data:{user:{id:'upload-owner',username:'Owner'}}}});
+  try {
+    await mount(React.createElement(modules.auth.AuthProvider,null,React.createElement(modules.uploads.UploadProvider,null,React.createElement(React.Fragment,null,React.createElement(modules.drop.default,{onFileDropped:()=>background++}),React.createElement(modules.upload.default,{isOpen:true,onClose:()=>{}})))));
+    const zone=document.querySelector('[aria-label="Choose files to upload"]');const event=new window.Event('drop',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'dataTransfer',{value:{files:[{name:'local.txt',size:5},{name:'second.txt',size:5}],types:['Files']}});
+    await act(async()=>zone.dispatchEvent(event)); assert.equal(background,0); assert.match(document.body.textContent,/local.txt/);
+    const second=document.querySelectorAll('[role=listitem]')[1];
+    await act(async()=>second.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowUp',altKey:true,bubbles:true,cancelable:true})));
+    assert.match(document.querySelector('[role=listitem]').getAttribute('aria-label'),/^second.txt/);
+  } finally { auth.getMe=original; }
 });
 
 test('closed previews render safely and Office documents never contact external viewers', async () => {
@@ -161,7 +165,7 @@ test('dashboard failures expose retry rather than empty-vault messaging and inva
   const original={list:api.list,folders:folders.list,me:auth.getMe};let fail=true, calls=0;
   api.list=async()=>{calls++;if(fail)throw new Error('Files unavailable');return response([{id:'current',name:'Current.txt',size:1}]);};
   folders.list=async()=>({data:{data:{folders:[]}}});auth.getMe=async()=>({data:{data:{user:{id:'u',username:'User'}}}});
-  const wrap=(child)=>React.createElement(MemoryRouter,null,React.createElement(modules.auth.AuthProvider,null,React.createElement(modules.search.SearchProvider,null,React.createElement(modules.toast.ToastProvider,null,child))));
+  const wrap=(child)=>React.createElement(MemoryRouter,null,React.createElement(modules.auth.AuthProvider,null,React.createElement(modules.uploads.UploadProvider,null,React.createElement(modules.search.SearchProvider,null,React.createElement(modules.toast.ToastProvider,null,child)))));
   try {
     await mount(wrap(React.createElement(modules.dashboard.default)));await flush();
     assert.match(document.querySelector('[role=alert]').textContent,/Files unavailable/);assert.doesNotMatch(document.body.textContent,/Your Vault is Empty/);
@@ -201,4 +205,17 @@ test('late progress after cancellation cannot change terminal counts or publish 
     control.cancelAll();const before=updates;progress({percent:90});assert.equal(updates,before);
     pending.reject(new Error('cancelled'));await flush();assert.equal(summary.cancelled,1);assert.equal(summary.completed,0);
   } finally {api.uploadDirectToCloudinary=original;}
+});
+
+
+test('failed HEAD previews preserve the storage error instead of claiming ticket expiry', async () => {
+  const calls = [];
+  globalThis.fetch = async (_url, options) => {
+    calls.push(options.method);
+    if (options.method === 'HEAD') return new Response(null, { status: 503 });
+    assert.equal(new Headers(options.headers).get('Range'), 'bytes=0-0');
+    return new Response(JSON.stringify({ message: 'This file needs the storage protection migration before it can be viewed' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+  };
+  await assert.rejects(modules.content.fetchContent('http://localhost/content', { method: 'HEAD' }), /storage protection migration/);
+  assert.deepEqual(calls, ['HEAD', 'GET']);
 });

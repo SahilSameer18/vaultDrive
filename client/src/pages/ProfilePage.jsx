@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useUploads } from "../context/UploadContext";
+import { Dialog } from "../components/ui/overlays";
+import { Button } from "../components/ui/foundations";
 import { useToast } from "../components/ui/Toast";
 import { authApi } from "../api/auth.api";
 import { filesApi } from "../api/files.api";
@@ -86,6 +89,8 @@ function PasswordInput({ id, value, onChange, placeholder, disabled, autoComplet
 // ─────────────────────────────────────────────────────────────────────────────
 export default function ProfilePage() {
   const { user, logout, updateUser } = useAuth();
+  const uploads = useUploads();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -226,10 +231,13 @@ export default function ProfilePage() {
   };
 
   const handleLogout = async () => {
+    setConfirmSignOut(false); uploads.stopSession();
     setLoggingOut(true);
     try {
       await logout();
       navigate("/login");
+    } catch {
+      addToast("The server could not confirm sign-out. Your local session was cleared.", "error");
     } finally {
       setLoggingOut(false);
     }
@@ -593,7 +601,7 @@ export default function ProfilePage() {
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => uploads.unsettled ? setConfirmSignOut(true) : void handleLogout()}
             disabled={loggingOut}
             className="shrink-0 px-5 py-2.5 rounded-xl border border-vault-danger/40 bg-vault-danger/10 text-vault-danger hover:bg-vault-danger hover:text-white font-semibold text-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
@@ -601,6 +609,12 @@ export default function ProfilePage() {
           </button>
         </div>
       </Card>
+
+      <Dialog open={confirmSignOut} onClose={() => setConfirmSignOut(false)} title="Stop uploads and sign out?">
+        <div className="vd-dialog-header"><h2>Stop uploads and sign out?</h2></div>
+        <p className="vd-muted">There are unfinished uploads. Signing out stops transfers and clears this queue. A file already being confirmed may still be saved.</p>
+        <div className="vd-dialog-actions"><Button variant="secondary" onClick={() => setConfirmSignOut(false)}>Stay</Button><Button variant="danger" onClick={handleLogout}>Stop uploads and sign out</Button></div>
+      </Dialog>
 
       {/* ── 6 · Remove Avatar Confirmation Modal ──────────────────────── */}
       <DeleteConfirmModal

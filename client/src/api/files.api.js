@@ -6,7 +6,7 @@ export const filesApi = {
   getSignUpload: (data) => api.post("/files/sign-upload", data),
 
   // Confirm completed Cloudinary upload and save record to DB
-  confirmUpload: (data) => api.post("/files/confirm-upload", data),
+  confirmUpload: (data) => api.post("/files/confirm-upload", data, { timeout: 30_000 }),
 
   // Upload user avatar image directly to Cloudinary without creating a file record in Vault
   uploadAvatarToCloudinary: async (file) => {
@@ -37,7 +37,8 @@ export const filesApi = {
   },
 
   // Perform direct Cloudinary upload (single for <10MB, chunked for ≥10MB)
-  uploadDirectToCloudinary: async (file, folderId = null, onUploadProgress = null, signal = null) => {
+  uploadDirectToCloudinary: async (file, folderId = null, onUploadProgress = null, signal = null, lifecycle = {}) => {
+    lifecycle.onPhase?.("SIGNING");
     // 1. Get presigned HMAC upload parameters from backend
     const signRes = await api.post("/files/sign-upload", {
       filename: file.name,
@@ -50,6 +51,7 @@ export const filesApi = {
       signRes.data.data;
 
     const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`;
+    lifecycle.onPhase?.("UPLOADING");
     const CHUNK_SIZE = 10 * 1024 * 1024; // 10MB chunks
     let cloudinaryData = null;
 
@@ -138,7 +140,7 @@ export const filesApi = {
     }
 
     // 2. Confirm upload with backend metadata store
-    const confirmRes = await filesApi.confirmUpload({
+    const confirmation = {
       name: file.name,
       size: file.size,
       mimeType: file.type || "application/octet-stream",
@@ -146,9 +148,12 @@ export const filesApi = {
       url: cloudinaryData.secure_url,
       publicId: cloudinaryData.public_id,
       folderId: folderId || null,
-    });
-
-    return confirmRes;
+    };
+    lifecycle.onConfirmation?.(confirmation);
+    if (signal?.aborted) throw new Error("Upload was cancelled before confirmation. The transferred file can be checked or dismissed from the queue.");
+    lifecycle.onPhase?.("CONFIRMING");
+    // Once confirmation starts, an abort cannot undo the server commit. Observe its result.
+    return filesApi.confirmUpload(confirmation);
   },
 
   list: (folderId = "root", extraParams = {}, options = {}) => {
@@ -159,6 +164,7 @@ export const filesApi = {
 
   getById: (id, options = {}) => api.get(`/files/${id}`, options),
   update: (id, data) => api.patch(`/files/${id}`, data),
+  setFavourite: (id, isFavourite) => api.patch(`/files/${id}/favourite`, { isFavourite }),
   delete: (id) => api.delete(`/files/${id}`),
   batchTrash: (fileIds = [], folderIds = []) =>
     api.post("/files/batch-trash", { fileIds, folderIds }),

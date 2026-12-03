@@ -1,3 +1,4 @@
+import { ownedFileWhere } from "../utils/fileFilters.js";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma.js";
@@ -96,8 +97,6 @@ export const getFiles = async (req, res, next) => {
   try {
     const userId = req.user.id;
     const {
-      folderId,
-      search,
       sortBy = "createdAt",
       sortOrder = "desc",
       page = 1,
@@ -108,29 +107,13 @@ export const getFiles = async (req, res, next) => {
     const limitNum = Math.max(1, parseInt(limit, 10) || 20);
     const skip = (pageNum - 1) * limitNum;
 
-    // Build Prisma query filter for active (non-trashed) files
-    const where = {
-      userId,
-      deletedAt: null,
-      ...(folderId === "root" || folderId === "null"
-        ? { folderId: null }
-        : folderId
-        ? { folderId }
-        : {}),
-      ...(search
-        ? {
-            name: {
-              contains: search,
-              mode: "insensitive",
-            },
-          }
-        : {}),
-    };
+    const where = ownedFileWhere(userId, req.validated.query);
 
     const [files, totalCount] = await Promise.all([
       prisma.file.findMany({
         where,
-        orderBy: { [sortBy]: sortOrder },
+        orderBy: [{ [sortBy]: sortOrder }, { id: "asc" }],
+        include: { _count: { select: { sharedWith: true } } },
         skip,
         take: limitNum,
       }),
@@ -141,7 +124,7 @@ export const getFiles = async (req, res, next) => {
       new ApiResponse(
         200,
         {
-          files,
+          files: files.map(({ _count, ...file }) => ({ ...file, accountShared: (_count?.sharedWith || 0) > 0 })),
           pagination: {
             page: pageNum,
             limit: limitNum,
@@ -218,6 +201,18 @@ export const updateFile = async (req, res, next) => {
         ...(folderId !== undefined && { folderId }) } });
     });
     return res.json(new ApiResponse(200, { file }, "File updated"));
+  } catch (error) { next(error); }
+};
+
+// Favourite state is owner-only and survives rename, folder changes and Trash/restore.
+export const setFileFavourite = async (req, res, next) => {
+  try {
+    const file = await withUserLock(req.user.id, async (tx) => {
+      const current = await tx.file.findUnique({ where: { id: req.params.id } });
+      if (!current || current.userId !== req.user.id || current.deletedAt || current.purgeRequestedAt) throw new ApiError(404, "Active file not found");
+      return tx.file.update({ where: { id: current.id }, data: { isFavourite: req.body.isFavourite } });
+    });
+    return res.json(new ApiResponse(200, { file }, "Favourite updated"));
   } catch (error) { next(error); }
 };
 
@@ -545,7 +540,7 @@ export const getByShareToken = async (req, res, next) => {
     );
 
     // 2. Return sanitized metadata without raw Cloudinary URL or publicId
-    const { url, publicId, deliveryType, ...safeFile } = file;
+    const { url, publicId, deliveryType, isFavourite, ...safeFile } = file;
     const contentUrl = `/api/v1/files/share/${file.shareToken}/content?access=${accessToken}`;
 
     return res.status(200).json(

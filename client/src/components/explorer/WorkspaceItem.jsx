@@ -7,7 +7,7 @@ import { formatBytes, formatDate } from "../../utils/formatters";
 import { handleFileDownload } from "../../utils/download";
 import { workspaceItemAction } from "./workspaceInteractions";
 
-function ActionMenu({ item, type, selected, onToggle, onInspect, onOpen, onRename, onTrash, onShare, onPrivacy }) {
+function ActionMenu({ item, type, selected, onToggle, onInspect, onOpen, onRename, onTrash, onShare, onPrivacy, onFavourite, favouritePending }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [upward, setUpward] = useState(false);
@@ -26,6 +26,7 @@ function ActionMenu({ item, type, selected, onToggle, onInspect, onOpen, onRenam
     ["Open", onOpen], ["Details", onInspect],
     [selected ? "Deselect" : "Select", onToggle],
     ...(type === "file" ? [["Download", async () => { try { await handleFileDownload(item.url, item.name); } catch (error) { addToast(error.message || "Unable to download file", "error"); } }], ["Share", onShare], [item.isPublic ? "Turn off public link" : "Create public link", onPrivacy]] : []),
+    [item.isFavourite ? "Remove from favourites" : "Add to favourites", favouritePending ? null : onFavourite],
     ["Rename", onRename], ["Move to Trash", onTrash],
   ];
   return <div className="vd-item-menu" ref={ref} onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Tab") setOpen(false); }}>
@@ -35,7 +36,7 @@ function ActionMenu({ item, type, selected, onToggle, onInspect, onOpen, onRenam
 }
 
 export default function WorkspaceItem(props) {
-  const { item, type, viewMode, isInspected, selected, selectionMode, onToggle, onInspect, onOpen } = props;
+  const { item, type, viewMode, isInspected, selected, selectionMode, onToggle, onInspect, onOpen, onFavourite, favouritePending } = props;
   const timer = useRef(null);
   const origin = useRef(null);
   const held = useRef(false);
@@ -77,9 +78,9 @@ export default function WorkspaceItem(props) {
     <div className="vd-item-name">
       {selectionMode && <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected} onChange={onToggle} onClick={(event) => event.stopPropagation()} />}
       <span className="vd-item-file-icon">{isFolder ? <Icon name="folder" size={34} /> : showImage ? <img src={item.url} alt="" loading="lazy" decoding="async" onError={() => setImageFailed(true)} /> : <FileCategoryIcon mimetype={item.mimeType} className="vd-file-category-icon" />}</span>
-      <div><strong title={item.name}>{item.name}</strong><small>{isFolder ? item._count?.files === undefined ? "Folder" : `${item._count.files} files` : formatBytes(item.size)}</small></div>
+      <div><div className="vd-item-title"><strong title={item.name}>{item.name}</strong>{onFavourite && <button type="button" className="vd-item-star" aria-label={`${item.isFavourite ? "Remove" : "Add"} ${item.name} ${item.isFavourite ? "from" : "to"} favourites`} aria-pressed={!!item.isFavourite} disabled={favouritePending} aria-busy={favouritePending || undefined} onClick={(event) => { event.stopPropagation(); onFavourite(); }}><Icon name="star" size={16} /></button>}</div><small>{isFolder ? item._count?.files === undefined ? "Folder" : `${item._count.files} files` : formatBytes(item.size)}</small></div>
     </div>
-    {!isFolder && <><span className="vd-item-type">{ext}</span><span className="vd-item-size vd-numeric">{formatBytes(item.size)}</span><span className="vd-item-date vd-numeric">{formatDate(item.createdAt)}</span><span className="vd-item-access">{item.isPublic ? "Public link" : "Link off"}{item.sharedWith?.length > 0 && " · Shared"}</span></>}
+    {!isFolder && <><span className="vd-item-type">{ext}</span><span className="vd-item-size vd-numeric">{formatBytes(item.size)}</span><span className="vd-item-date vd-numeric">{formatDate(item.createdAt)}</span><span className="vd-item-access">{item.isPublic ? "Public link" : "Link off"}{(item.accountShared || item.sharedWith?.length > 0) && " · Shared"}</span></>}
     <ActionMenu {...props} />
   </div>;
 }

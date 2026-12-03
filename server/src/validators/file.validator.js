@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { id, name } from "./common.validator.js";
+import { id, name, queryBoolean, positiveQuery } from "./common.validator.js";
 
 // Validation schema for requesting Cloudinary direct upload signature
 export const signUploadSchema = z.object({
@@ -41,13 +41,23 @@ export const shareUserSchema = z.object({
   }),
 });
 
-const positiveQuery = (max, fallback) => z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(max)).default(fallback);
+const fileType = z.enum(["image", "video", "audio", "pdf", "document", "archive", "other"]);
+const typeQuery = z.string().transform((value) => value.split(",")).pipe(z.array(fileType).min(1).max(7).refine((values) => new Set(values).size === values.length, "Duplicate file types"));
+const sizeQuery = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(0).max(2147483647));
 export const listFilesSchema = z.object({ query: z.object({
   folderId: id.optional(), search: z.string().trim().max(200).optional(),
+  favourite: queryBoolean.optional(),
+  type: typeQuery.optional(),
+  dateFrom: z.iso.datetime({ offset: true }).optional(), dateTo: z.iso.datetime({ offset: true }).optional(),
+  minSize: sizeQuery.optional(), maxSize: sizeQuery.optional(),
+  sharing: z.enum(["private", "public", "shared"]).optional(),
   sortBy: z.enum(["createdAt", "updatedAt", "name", "size", "mimeType"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
   page: positiveQuery(100000, 1), limit: positiveQuery(100, 20),
-}).strict() });
+}).strict().refine((query) => query.minSize === undefined || query.maxSize === undefined || query.minSize <= query.maxSize,
+  { message: "Minimum size must not exceed maximum size", path: ["maxSize"] })
+.refine((query) => !query.dateFrom || !query.dateTo || new Date(query.dateFrom) < new Date(query.dateTo),
+  { message: "Start date must precede end date", path: ["dateTo"] }) });
 
 export const batchTrashSchema = z.object({ body: z.object({
   fileIds: z.array(id).max(100).default([]), folderIds: z.array(id).max(100).default([]),

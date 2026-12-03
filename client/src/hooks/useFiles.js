@@ -5,10 +5,11 @@ import { useSearch } from "../context/SearchContext";
 
 const EMPTY = [];
 
-export function useFiles(folderId = null) {
+export function useFiles(folderId = null, { favourite = false, filters = {} } = {}) {
+  const { type, dateFrom, dateTo, minSize, maxSize, sharing } = filters;
   const [files, setFiles]         = useState([]);
   const { debouncedSearchQuery } = useSearch();
-  const scope = JSON.stringify([folderId, debouncedSearchQuery?.trim() || ""]);
+  const scope = JSON.stringify([folderId, debouncedSearchQuery?.trim() || "", favourite, type, dateFrom, dateTo, minSize, maxSize, sharing]);
   const [loadedScope, setLoadedScope] = useState(scope);
   const [query, setQuery] = useState({ scope, page: 1, limit: 20, sortBy: "createdAt", sortOrder: "desc" });
   const { limit, sortBy, sortOrder } = query;
@@ -20,8 +21,9 @@ export function useFiles(folderId = null) {
   const [pagination, setPagination] = useState({ page: 1, limit: 20, totalCount: 0, totalPages: 1 });
   const { run, cancel, loading, error } = useLatestRequest();
   const fetchFiles = useCallback((targetFolderId = folderId) => run(
-    (signal) => filesApi.list(debouncedSearchQuery?.trim() ? null : (targetFolderId || "root"), {
+    (signal) => filesApi.list(favourite || debouncedSearchQuery?.trim() ? null : (targetFolderId || "root"), {
       search: debouncedSearchQuery?.trim() || undefined, sortBy, sortOrder, page, limit,
+      favourite: favourite ? "true" : undefined, type, dateFrom, dateTo, minSize, maxSize, sharing,
     }, { signal }),
     (res) => {
       const data = res.data.data;
@@ -30,25 +32,8 @@ export function useFiles(folderId = null) {
       setLoadedScope(scope); setFiles(data.files || []);
       if (data.pagination) setPagination(data.pagination);
     },
-  ), [folderId, debouncedSearchQuery, sortBy, sortOrder, page, limit, setPage, run, scope]);
+  ), [folderId, debouncedSearchQuery, sortBy, sortOrder, page, limit, setPage, run, scope, favourite, type, dateFrom, dateTo, minSize, maxSize, sharing]);
   useEffect(() => { fetchFiles(); return cancel; }, [fetchFiles, cancel]);
-
-  // Upload file directly to Cloudinary with signature & progress
-  const uploadFile = async (file, currentFolderId = folderId, onProgress) => {
-    const res = await filesApi.uploadDirectToCloudinary(
-      file,
-      currentFolderId,
-      (evt) => {
-        if (onProgress && evt.percent !== undefined) {
-          onProgress(evt.percent);
-        }
-      }
-    );
-
-    const newFile = res.data.data.file;
-    setFiles((prev) => [newFile, ...prev]);
-    return newFile;
-  };
 
   // Toggle privacy status via share-link generate/revoke endpoints so isPublic and shareToken stay 100% in sync!
   const togglePrivacy = async (fileId, currentIsPublic) => {
@@ -96,6 +81,11 @@ export function useFiles(folderId = null) {
     );
   };
 
+  const removeFileFromState = (id) => {
+    setFiles((prev) => prev.filter((file) => file.id !== id));
+    if (favourite) setPagination((prev) => ({ ...prev, totalCount: Math.max(0, prev.totalCount - 1), totalPages: Math.max(1, Math.ceil((prev.totalCount - 1) / limit)) }));
+  };
+
   return {
     files: loadedScope === scope ? files : EMPTY,
     loading,
@@ -104,16 +94,15 @@ export function useFiles(folderId = null) {
     sortOrder,
     page,
     limit,
-    pagination,
+    pagination: loadedScope === scope ? pagination : { page, limit, totalCount: 0, totalPages: 1 },
     setSortBy,
     setSortOrder,
     setPage,
     setLimit,
     fetchFiles,
-    uploadFile,
     togglePrivacy,
     deleteFile,
     renameFile,
-    updateFileInState,
+    updateFileInState, removeFileFromState,
   };
 }

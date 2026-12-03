@@ -3,17 +3,26 @@ import { foldersApi } from "../api/folders.api";
 import { useLatestRequest } from "./useLatestRequest";
 import { useSearch } from "../context/SearchContext";
 
-export function useFolders(currentFolderId = null) {
+export function useFolders(currentFolderId = null, { favourite = false } = {}) {
   const [folders, setFolders]         = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([]);
   const { run, cancel, loading, error } = useLatestRequest();
   const { searchQuery, debouncedSearchQuery } = useSearch();
 
-  const scope = JSON.stringify([currentFolderId, debouncedSearchQuery?.trim() || ""]);
+  const scope = JSON.stringify([currentFolderId, debouncedSearchQuery?.trim() || "", favourite]);
+  const [query, setQuery] = useState({ scope, page: 1 });
+  const page = query.scope === scope ? query.page : 1;
+  const limit = 12;
+  const [pagination, setPagination] = useState({ page: 1, limit, totalCount: 0, totalPages: 1 });
+  const setPage = useCallback((value) => setQuery({ scope, page: value }), [scope]);
   const [loadedScope, setLoadedScope] = useState(scope);
 
   // Fetch subfolders and ancestor breadcrumbs for current directory
   const fetchFolders = useCallback((targetFolderId = currentFolderId) => run(async (signal) => {
+    if (favourite) {
+      const res = await foldersApi.list(null, { signal, params: { favourite: "true", search: debouncedSearchQuery?.trim() || undefined, page, limit } });
+      return { folders: res.data.data.folders || [], breadcrumbs: [], pagination: res.data.data.pagination };
+    }
     if (debouncedSearchQuery?.trim()) {
       const res = await foldersApi.list(null, { signal });
       return { folders: res.data.data.folders || [], breadcrumbs: [{ id: null, name: "Search" }] };
@@ -24,14 +33,19 @@ export function useFolders(currentFolderId = null) {
     }
     const res = await foldersApi.list("root", { signal });
     return { folders: res.data.data.folders || [], breadcrumbs: [{ id: null, name: "Home" }] };
-  }, (data) => { setLoadedScope(scope); setFolders(data.folders); setBreadcrumbs(data.breadcrumbs); }), [currentFolderId, debouncedSearchQuery, run, scope]);
+  }, (data) => {
+    const lastPage = Math.max(1, data.pagination?.totalPages || 1);
+    if (favourite && page > lastPage) { setPage(lastPage); return; }
+    setLoadedScope(scope); setFolders(data.folders); setBreadcrumbs(data.breadcrumbs);
+    if (data.pagination) setPagination(data.pagination);
+  }), [currentFolderId, debouncedSearchQuery, run, scope, favourite, page, setPage]);
   useEffect(() => { fetchFolders(); return cancel; }, [fetchFolders, cancel]);
 
   // Create new subfolder
   const createFolder = async (name, parentId = currentFolderId) => {
     const res = await foldersApi.create({ name, parentId });
     const newFolder = res.data.data.folder;
-    setFolders((prev) => [newFolder, ...prev]);
+    if (!favourite) setFolders((prev) => [newFolder, ...prev]);
     return newFolder;
   };
 
@@ -51,10 +65,18 @@ export function useFolders(currentFolderId = null) {
     setFolders((prev) => prev.filter((f) => f.id !== folderId));
   };
 
-  // Filtered subfolders by global search query
-  const filteredFolders = useMemo(() => (loadedScope === scope ? folders : []).filter((f) =>
-    f.name?.toLowerCase().includes((searchQuery || "").toLowerCase().trim())
-  ), [folders, searchQuery, loadedScope, scope]);
+  const updateFolderInState = (updated) => setFolders((prev) => prev.map((folder) => folder.id === updated.id ? { ...folder, ...updated } : folder));
+
+  const removeFolderFromState = (id) => {
+    setFolders((prev) => prev.filter((folder) => folder.id !== id));
+    if (favourite) setPagination((prev) => ({ ...prev, totalCount: Math.max(0, prev.totalCount - 1), totalPages: Math.max(1, Math.ceil((prev.totalCount - 1) / limit)) }));
+  };
+  // Favourites search/counts come from the server before its independent paging.
+  const filteredFolders = useMemo(() => {
+    if (loadedScope !== scope) return [];
+    if (favourite) return folders;
+    return folders.filter((folder) => folder.name?.toLowerCase().includes((searchQuery || "").toLowerCase().trim()));
+  }, [folders, searchQuery, loadedScope, scope, favourite]);
 
   return {
     folders: filteredFolders,
@@ -62,7 +84,7 @@ export function useFolders(currentFolderId = null) {
     breadcrumbs,
     loading,
     error,
-    fetchFolders,
+    fetchFolders, pagination: loadedScope === scope ? pagination : { page, limit, totalCount: 0, totalPages: 1 }, page, setPage, updateFolderInState, removeFolderFromState,
     createFolder,
     renameFolder,
     deleteFolder,

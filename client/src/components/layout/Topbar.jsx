@@ -1,3 +1,6 @@
+import { useUploads } from "../../context/UploadContext";
+import { Dialog } from "../ui/overlays";
+import { Button } from "../ui/foundations";
 import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -13,6 +16,8 @@ import { Brand } from "../ui/foundations";
 
 export default function Topbar({ onToggleMobileMenu, mobileMenuOpen = false }) {
   const { user, logout } = useAuth();
+  const uploads = useUploads();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const { addToast } = useToast();
   const { searchQuery, setSearchQuery } = useSearch();
   const [profileOpen, setProfileOpen] = useState(false);
@@ -47,6 +52,7 @@ export default function Topbar({ onToggleMobileMenu, mobileMenuOpen = false }) {
   useEffect(() => { if (mobileSearchOpen) searchRef.current?.focus(); }, [mobileSearchOpen]);
   const closeSearch = () => { setMobileSearchOpen(false); mobileSearchTriggerRef.current?.focus(); };
   const handleLogout = async () => {
+    setConfirmSignOut(false); uploads.stopSession();
     setProfileOpen(false); setLoggingOut(true);
     try {
       await logout();
@@ -59,6 +65,11 @@ export default function Topbar({ onToggleMobileMenu, mobileMenuOpen = false }) {
   };
 
   return <>
+    <Dialog open={confirmSignOut} onClose={() => setConfirmSignOut(false)} title="Stop uploads and sign out?">
+      <div className="vd-dialog-header"><h2>Stop uploads and sign out?</h2></div>
+      <p className="vd-muted">There are unfinished uploads. Signing out stops transfers and clears this queue. A file already being confirmed may still be saved.</p>
+      <div className="vd-dialog-actions"><Button variant="secondary" onClick={() => setConfirmSignOut(false)}>Stay</Button><Button variant="danger" onClick={handleLogout}>Stop uploads and sign out</Button></div>
+    </Dialog>
     {loggingOut && createPortal(<VaultLoadingScreen message="Signing out…" />, document.body)}
     <header className={`vd-topbar ${mobileSearchOpen ? "vd-topbar--searching" : ""}`}>
       <div className="vd-topbar__mobile-brand">
@@ -78,6 +89,7 @@ export default function Topbar({ onToggleMobileMenu, mobileMenuOpen = false }) {
         {mobileSearchOpen && <button className="vd-topbar__cancel" type="button" onClick={closeSearch}>Done</button>}
       </div>
       <div className="vd-topbar__actions">
+        {uploads.items.length > 0 && <button type="button" className="vd-topbar__search-toggle vd-topbar__uploads" style={{ display: "grid" }} aria-label={`Uploads: ${uploads.unsettled} unfinished`} onClick={() => uploads.setExpanded(true)}><Icon name="upload" /></button>}
         <button ref={mobileSearchTriggerRef} className="vd-topbar__search-toggle" type="button" aria-label="Search files" onClick={() => setMobileSearchOpen(true)}><Icon name="search" /></button>
         <div className="vd-topbar__notifications"><NotificationDropdown /></div>
         <div className="vd-topbar__profile" ref={menuRef}>
@@ -89,7 +101,7 @@ export default function Topbar({ onToggleMobileMenu, mobileMenuOpen = false }) {
           {profileOpen && <div className="vd-topbar__profile-menu">
             <div className="vd-topbar__account"><strong>{user?.username}</strong><span>{user?.email}</span></div>
             <Link to="/profile" onClick={() => setProfileOpen(false)}><Icon name="info" size={18} />Account settings</Link>
-            <button type="button" className="vd-topbar__logout" onClick={handleLogout}><Icon name="arrow" size={18} />Sign out</button>
+            <button type="button" className="vd-topbar__logout" onClick={() => { setProfileOpen(false); if (uploads.unsettled) setConfirmSignOut(true); else void handleLogout(); }}><Icon name="arrow" size={18} />Sign out</button>
           </div>}
         </div>
       </div>

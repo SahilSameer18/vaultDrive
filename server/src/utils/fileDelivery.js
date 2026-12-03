@@ -11,6 +11,7 @@ export function serializeFiles(value, viewerId, sessionId) {
   if (!value || typeof value !== "object" || value instanceof Date) return value;
   if (value.id && value.publicId && value.url && value.userId) {
     const { url, publicId, deliveryType, ...metadata } = value;
+    if (viewerId !== value.userId) delete metadata.isFavourite;
     const origin = process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL ||
       `http://localhost:${process.env.PORT || 3000}`;
     const access = jwt.sign(

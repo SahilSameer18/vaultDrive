@@ -26,3 +26,15 @@ test("type fallback stays within authenticated delivery and only follows 404 res
   resource = async () => { throw { http_code: 404 }; };
   await assert.rejects(getCloudinaryResource("missing"), { statusCode: 404 });
 });
+
+
+test("SDK nested errors use the same authenticated-only fallback policy", async () => {
+  calls = [];
+  resource = async (_id, options) => {
+    if (options.resource_type !== "raw") throw { error: { http_code: 404 } };
+    return { public_id: "asset", type: options.type };
+  };
+  assert.equal((await getCloudinaryResource("asset", "image")).type, "authenticated");
+  resource = async () => { throw { error: { http_code: 429 } }; };
+  await assert.rejects(getCloudinaryResource("asset"), { statusCode: 503 });
+});

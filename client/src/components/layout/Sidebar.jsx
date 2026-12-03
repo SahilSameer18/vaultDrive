@@ -116,6 +116,7 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
   const closeNavigation = () => { setFoldersOpen(false); setTooltip(null); onCloseMobileMenu?.(); };
   const links = [
     ["/dashboard", "My files", "folder"],
+    ["/favourites", "Favourites", "star"],
     ["/shared", "Shared with me", "incoming"],
     ["/shared-by-me", "Shared by me", "outgoing"],
     ["/recent", "Recent uploads", "clock"],
@@ -171,7 +172,7 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
 }
 
 function ShellIcon({ name }) {
-  if (["folder", "trash"].includes(name)) return <Icon name={name} />;
+  if (["folder", "trash", "star"].includes(name)) return <Icon name={name} />;
   const paths = {
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     incoming: <><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2m3-15a3 3 0 0 1 0 6m1 4 3 3-3 3m-3-3h6" /></>,

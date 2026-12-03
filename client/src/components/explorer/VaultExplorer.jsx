@@ -5,6 +5,9 @@ import { useNavigate } from "react-router-dom";
 import { Button, IconButton } from "../ui/foundations";
 import { EmptyState } from "../ui/feedback";
 import WorkspaceItem from "./WorkspaceItem";
+import FileFilters from "./FileFilters.jsx";
+import { EMPTY_FILE_FILTERS, fileFilterQuery } from "./fileFilterQuery.js";
+import { foldersApi } from "../../api/folders.api";
 import WorkspaceDetails from "./WorkspaceDetails";
 import "./workspace.css";
 import FileSkeleton from "../ui/FileSkeleton";
@@ -26,7 +29,12 @@ import RenameFileModal from "../../components/file/RenameFileModal";
 import DeleteConfirmModal from "../../components/ui/DeleteConfirmModal";
 import PaginationControls from "../../components/ui/PaginationControls";
 
-export default function VaultExplorer({ folderId = null }) {
+export default function VaultExplorer({ folderId = null, favourite = false }) {
+  const [filterSelection, setFilterSelection] = useState({ ...EMPTY_FILE_FILTERS });
+  const filters = useMemo(() => fileFilterQuery(filterSelection), [filterSelection]);
+  const hasFilters = Object.values(filterSelection).some(Boolean);
+  const favouriteRequests = useRef(new Set());
+  const [pendingFavourites, setPendingFavourites] = useState(new Set());
   const navigate = useNavigate();
   const visible = usePageVisibility();
   const headingRef = useRef(null);
@@ -60,10 +68,10 @@ export default function VaultExplorer({ folderId = null }) {
   const [isBatchTrashOpen, setIsBatchTrashOpen]     = useState(false);
   const [isBatchProcessing, setIsBatchProcessing]   = useState(false);
 
-  const { folders, breadcrumbs, loading: foldersLoading, error: foldersError, fetchFolders, createFolder, renameFolder, deleteFolder } = useFolders(folderId);
-  const { files, loading: filesLoading, error: filesError, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState } = useFiles(folderId);
+  const { folders, breadcrumbs, loading: foldersLoading, error: foldersError, fetchFolders, createFolder, renameFolder, deleteFolder, updateFolderInState, removeFolderFromState, pagination: folderPagination, page: folderPage, setPage: setFolderPage } = useFolders(folderId, { favourite });
+  const { files, loading: filesLoading, error: filesError, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState, removeFileFromState } = useFiles(folderId, { favourite, filters });
 
-  const inspectionScope = JSON.stringify([folderId, searchQuery, page, limit, sortBy, sortOrder]);
+  const inspectionScope = JSON.stringify([folderId, searchQuery, page, limit, sortBy, sortOrder, favourite, filters, folderPage]);
   const inspectedItem = inspection?.scope === inspectionScope
     ? (inspection.type === "folder" ? folders : files).find((item) => item.id === inspection.id) : null;
 
@@ -81,7 +89,7 @@ export default function VaultExplorer({ folderId = null }) {
 
   useEffect(() => {
     setSelectedFileIds(new Set()); setSelectedFolderIds(new Set());
-  }, [page, limit, sortBy, sortOrder, files, folders]);
+  }, [page, limit, sortBy, sortOrder, files, folders, searchQuery, filters, folderPage]);
 
   // Total size of selected files
   const totalSelectedSize = useMemo(() => {
@@ -273,6 +281,28 @@ export default function VaultExplorer({ folderId = null }) {
     }
   };
 
+  const handleFavourite = async (item, type) => {
+    const key = `${type}:${item.id}`;
+    if (favouriteRequests.current.has(key)) return;
+    favouriteRequests.current.add(key);
+    setPendingFavourites(new Set(favouriteRequests.current));
+    const update = type === "folder" ? updateFolderInState : updateFileInState;
+    const next = !item.isFavourite;
+    update({ id: item.id, isFavourite: next });
+    try {
+      const response = await (type === "folder" ? foldersApi : filesApi).setFavourite(item.id, next);
+      update(response.data.data[type]);
+      if (favourite && !next) { restoreFocus.current = true; (type === "folder" ? removeFolderFromState : removeFileFromState)(item.id); type === "folder" ? fetchFolders() : fetchFiles(); }
+      window.dispatchEvent(new CustomEvent("vault:favourites-changed"));
+    } catch (error) {
+      update({ id: item.id, isFavourite: !!item.isFavourite });
+      addToast(error.response?.data?.message || "Couldn’t update favourite. Try again.", "error");
+    } finally {
+      favouriteRequests.current.delete(key);
+      setPendingFavourites(new Set(favouriteRequests.current));
+    }
+  };
+
   const handleShareUpdate = (updatedFile) => {
     setShareFile(updatedFile);
     updateFileInState(updatedFile);
@@ -299,6 +329,7 @@ export default function VaultExplorer({ folderId = null }) {
     onTrash: () => setDeleteTarget({ type, item }),
     onShare: type === "file" ? () => setShareFile(item) : undefined,
     onPrivacy: type === "file" ? () => handleTogglePrivacy(item) : undefined,
+    onFavourite: () => handleFavourite(item, type), favouritePending: pendingFavourites.has(`${type}:${item.id}`),
   });
 
   return (
@@ -306,8 +337,8 @@ export default function VaultExplorer({ folderId = null }) {
       <header className="vd-explorer-header">
         <div className="vd-explorer-heading">
           {folderId && <FolderBreadcrumb breadcrumbs={breadcrumbs} />}
-          <h1 className="vd-title" ref={headingRef} tabIndex={-1}>{searchQuery ? "Search results" : folderId ? breadcrumbs.at(-1)?.name || "Folder" : "My files"}</h1>
-          <p>{searchQuery ? `Results for “${searchQuery}”` : "A little order. More room to create."}</p>
+          <h1 className="vd-title" ref={headingRef} tabIndex={-1}>{searchQuery ? "Search results" : folderId ? breadcrumbs.at(-1)?.name || "Folder" : favourite ? "Favourites" : "My files"}</h1>
+          <p>{searchQuery ? `Results for “${searchQuery}”` : favourite ? "Your own files and folders, always close at hand." : "A little order. More room to create."}</p>
         </div>
         <div className="vd-explorer-actions">
           <Button icon="upload" disabled={!!folderId && (foldersLoading || !!foldersError)} onClick={() => setIsUploadOpen(true)}>Upload files</Button>
@@ -322,15 +353,19 @@ export default function VaultExplorer({ folderId = null }) {
         </div>
       </header>
 
+      <FileFilters value={filterSelection} onChange={setFilterSelection} />
+
       <section className="vd-folder-section" aria-label="Folders" aria-busy={foldersLoading}>
-        <div className="vd-section-heading"><h2>Folders <span>{folders.length}</span></h2>
+        <div className="vd-section-heading"><h2>Folders <span>{foldersLoading ? "" : favourite ? folderPagination.totalCount : folders.length}</span></h2>
           <Button variant="quiet" size="sm" aria-pressed={selectionMode} onClick={() => { setSelectionMode(!selectionMode); handleClearSelection(); }}>{selectionMode ? "Done selecting" : "Select items"}</Button>
         </div>
         <RequestError message={foldersError} onRetry={() => fetchFolders()} />
-        {foldersLoading && folders.length === 0 ? <div className="vd-folder-grid" role="status" aria-label="Loading folders">{[0, 1, 2].map((i) => <div key={i} className="vd-workspace-shimmer vd-folder-placeholder" aria-hidden="true" />)}</div> : folders.length ? <div className="vd-folder-grid">{folders.map((folder) => <WorkspaceItem key={folder.id} {...itemProps(folder, "folder")} />)}</div> : !foldersError && <p className="vd-folder-empty">{searchQuery ? "No matching folders." : "Keep related files together. Create your first folder when you need it."}</p>}
+        {foldersLoading && folders.length === 0 ? <div className="vd-folder-grid" role="status" aria-label="Loading folders">{[0, 1, 2].map((i) => <div key={i} className="vd-workspace-shimmer vd-folder-placeholder" aria-hidden="true" />)}</div> : folders.length ? <div className="vd-folder-grid">{folders.map((folder) => <WorkspaceItem key={folder.id} {...itemProps(folder, "folder")} />)}</div> : !foldersError && <p className="vd-folder-empty">{searchQuery ? "No matching folders." : favourite ? "Star your own folders to keep them here." : "Keep related files together. Create your first folder when you need it."}</p>}
+        {favourite && folderPagination.totalPages > 1 && <nav className="vd-favourite-folder-pages" aria-label="Favourite folder pages"><Button variant="secondary" size="sm" disabled={foldersLoading || folderPage <= 1} onClick={() => setFolderPage(folderPage - 1)}>Previous folders</Button><span>{folderPage} / {folderPagination.totalPages}</span><Button variant="secondary" size="sm" disabled={foldersLoading || folderPage >= folderPagination.totalPages} onClick={() => setFolderPage(folderPage + 1)}>Next folders</Button></nav>}
       </section>
 
       <section className={`vd-surface vd-workbench ${inspectedItem ? "vd-workbench--inspecting" : ""}`} data-surface="charcoal" aria-label="Files and details">
+        <svg className="vd-workbench-contour" viewBox="0 0 360 64" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 64V32C0 14 14 0 32 0H235C275 0 270 30 310 30H360V64Z" /></svg>
         <div className="vd-workbench-top"><h2>Files <span>{filesLoading ? "" : pagination.totalCount}</span></h2><p>{filesLoading ? "Updating files…" : "Select to inspect · Open to preview"}</p></div>
         <div className="vd-workbench-body">
           <div className="vd-workspace-files" aria-busy={filesLoading}>
@@ -338,12 +373,12 @@ export default function VaultExplorer({ folderId = null }) {
             {filesLoading && files.length === 0 ? <FileSkeleton count={6} viewMode={viewMode} /> : files.length ? <>
               {viewMode === "list" && <div className="vd-file-columns" aria-hidden="true"><span>Name</span><span>Type</span><span>Size</span><span>Uploaded</span><span>Access</span><span /></div>}
               <div className={`vd-file-collection vd-file-collection--${viewMode}`}>{files.map((file) => <WorkspaceItem key={file.id} {...itemProps(file, "file")} />)}</div>
-            </> : !filesError && <EmptyState title={folderId && foldersError ? "This folder isn’t available" : searchQuery ? "No files found" : "Make room for your next idea"} description={folderId && foldersError ? "Retry the folder request above, or return to My files." : searchQuery ? "Try a different name or clear your search." : "Upload your first file. Everything you add here will have a place."}>
-              <Button disabled={!!folderId && foldersLoading} icon={folderId && foldersError ? "folder" : searchQuery ? "close" : "upload"} onClick={() => folderId && foldersError ? navigate("/dashboard") : searchQuery ? setSearchQuery("") : setIsUploadOpen(true)}>{folderId && foldersError ? "Back to My files" : searchQuery ? "Clear search" : "Upload files"}</Button>
+            </> : !filesError && <EmptyState title={folderId && foldersError ? "This folder isn’t available" : searchQuery || hasFilters ? "No files found" : favourite ? "Keep your important files close" : "Make room for your next idea"} description={folderId && foldersError ? "Retry the folder request above, or return to My files." : hasFilters ? "Try fewer file filters or clear them to see more." : searchQuery ? "Try a different name or clear your search." : favourite ? "Star your own files from My files to find them here." : "Upload your first file. Everything you add here will have a place."}>
+              <Button disabled={!!folderId && foldersLoading} icon={folderId && foldersError ? "folder" : hasFilters || searchQuery ? "close" : favourite ? "folder" : "upload"} onClick={() => folderId && foldersError ? navigate("/dashboard") : hasFilters ? setFilterSelection({ ...EMPTY_FILE_FILTERS }) : searchQuery ? setSearchQuery("") : favourite ? navigate("/dashboard") : setIsUploadOpen(true)}>{folderId && foldersError ? "Back to My files" : hasFilters ? "Clear filters" : searchQuery ? "Clear search" : favourite ? "Go to My files" : "Upload files"}</Button>
             </EmptyState>}
             {!filesLoading && !filesError && <PaginationControls page={page} limit={limit} totalCount={pagination.totalCount} totalPages={pagination.totalPages} onPageChange={setPage} onLimitChange={setLimit} />}
           </div>
-          {inspectedItem && <WorkspaceDetails key={`${inspection.type}:${inspectedItem.id}`} item={inspectedItem} type={inspection.type} sharingRevision={sharingRevision} folderName={searchQuery ? inspectedItem.folder?.name || "Search result" : breadcrumbs.at(-1)?.name || "My files"} onClose={closeInspection} onOpen={() => open(inspectedItem, inspection.type)} onShare={inspection.type === "file" ? () => setShareFile(inspectedItem) : undefined} />}
+          {inspectedItem && <WorkspaceDetails key={`${inspection.type}:${inspectedItem.id}`} item={inspectedItem} type={inspection.type} sharingRevision={sharingRevision} folderName={searchQuery || favourite ? inspectedItem.folder?.name || (inspectedItem.folderId ? "Folder" : "My files") : breadcrumbs.at(-1)?.name || "My files"} onClose={closeInspection} onOpen={() => open(inspectedItem, inspection.type)} onShare={inspection.type === "file" ? () => setShareFile(inspectedItem) : undefined} />}
         </div>
       </section>
 
@@ -405,6 +440,7 @@ export default function VaultExplorer({ folderId = null }) {
         isOpen={isUploadOpen}
         onClose={() => setIsUploadOpen(false)}
         folderId={folderId}
+        folderName={folderId ? breadcrumbs.at(-1)?.name || "Folder" : "My files"}
       />
 
       <ShareModal

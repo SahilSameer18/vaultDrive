@@ -99,6 +99,19 @@ flowchart TD
 - **Reliable Results**: Obsolete navigation and search requests are cancelled or ignored. Failed requests show an error and retry action instead of an empty vault. Selection is cleared when the displayed results, page, or sort order changes.
 - **Global Search**: Search queries apply across the entire vault regardless of directory depth.
 
+### Favourites and file filters
+
+Star your own files and folders to keep them in `/favourites` across devices.
+Removing a favourite does not delete it or change who can access it. Trash hides
+favourites until restoration; permanent deletion removes them. Files and folders
+have separate counts and pagination in this view.
+
+File filters support type, upload date, size and sharing status. The server applies
+filters before counting and paging; search and filters work together. Public links
+and account shares are independent: a file can match either access filter, while
+Private means neither is enabled. Size ranges use binary units (MiB). Folder lists
+follow search and favourite scope; file type/date/size/access filters do not hide folders.
+
 ### 📄 Server-Side Pagination
 - **Database Pagination**: Uses `skip` and `take` query parameters, returning pagination envelopes (`page`, `limit`, `totalCount`, `totalPages`).
 - **Page Consistency**: Changing page size or sorting returns to page one. Refreshing after deletion moves an out-of-range page to the last available page; the page-size control stays available for single-page results.
@@ -112,19 +125,21 @@ flowchart TD
 - **Rate Limiting**: Auth endpoints limited to 10 requests per 15 minutes; global API limited to 500 requests per 15 minutes.
 
 ### 📁 Folder & Workspace Navigation
-- **Collapsible Desktop Sidebar (`Ctrl + B`)**: Dual-mode navigation allowing users to toggle between full view (`w-64`) and compact icon-only mode (`w-[72px]`), gaining ~200px of screen real estate with persistent `localStorage` memory and `Ctrl+B` keyboard shortcut.
+- **Collapsible Desktop Sidebar (`Ctrl + B`)**: Dual-mode navigation allowing users to toggle between full labelled view (`232px`) and compact icon-only mode (`72px`) with persistent `localStorage` memory and `Ctrl+B` keyboard shortcut.
 - **Directory Tree**: Sidebar directory navigation with expandable nodes, active state tracking, and branch lines.
 - **Nested Hierarchy**: Support for arbitrary folder nesting with breadcrumb navigation.
 - **Single-Query Breadcrumbs**: Breadcrumb paths built from a single indexed database query and in-memory map.
 - **Cycle Prevention**: Ancestor check prevents moving a folder into one of its own descendants.
-- **Mobile-First Touch Ergonomics**: Full-width card layout on phones with 1-touch folder actions (Rename & Move to Trash always visible on mobile, smooth hover on desktop).
+- **Mobile-First Touch Ergonomics**: Touch opening, an accessible item menu, visible selection controls and long-press selection on phones.
 
 ### ⚡ Upload Pipeline & Multi-File Batching
 - **Direct Signed Uploads**: Browser-to-Cloudinary uploads using SHA-256 signatures (`sign-upload` → Cloudinary → `confirm-upload`), authenticated asset delivery, and overwrite protection.
 - **Idempotent Confirmation**: Pending uploads are consumed transactionally, and repeated confirmations return the existing file.
 - **Verified Server Confirmation**: Requires an unconsumed pending upload in the user's namespace and matching authenticated storage metadata. Provider failures are retryable errors. Expired unconfirmed assets are reconciled separately; existing registered assets are never deleted by confirmation retries.
-- **Multi-File Batch Queue**: Select up to 10 files at once with controlled 2-stream concurrency worker queue, individual `AbortController` cancellation, and drag-and-drop queue reordering.
-- **Multi-Item Selection & Floating Batch Action Bar**: Checkbox selection on both files and folders across Grid and List views with active gold ring indicators, dynamic total byte count calculations, and keyboard shortcuts (`Ctrl+A` / `Cmd+A` to Select All, `Esc` to Deselect).
+- **Persistent Upload Queue**: One account-bound queue admits up to 10 unfinished files, with two global transfer workers and a 100 MiB limit per file. Chooser and whole-page drops use the same queue; each file keeps its destination when you navigate.
+- **Upload Panel**: Minimize/reopen without cancelling. Cancel, retry, remove tracking and clear finished items explicitly. Progress measures actual transferred bytes; Saved appears only after server confirmation. A lost confirmation response can be checked again without sending another copy of the file.
+- **Session Boundaries**: Uploads continue across internal page changes, including the landing page. Refreshing or closing the tab loses the queue; the browser may warn while work is unfinished. Sign-out asks whether to stay or stop uploads. Session expiry clears the queue immediately. Cancelled uploads may still consume reserved quota until reconciliation.
+- **Multi-Item Selection & Floating Batch Action Bar**: Checkbox selection on both files and folders across Grid and List views with selected-state indicators, dynamic total byte count calculations, and keyboard shortcuts (`Ctrl+A` / `Cmd+A` to Select All, `Esc` to Deselect).
 - **1-Click Batch Operations**:
   - 🗑️ **Atomic Batch Move-to-Trash**: Moves multiple selected files, folders, and recursive descendant subtrees to Trash in a single database transaction (`POST /api/v1/files/batch-trash`).
   - 📥 **Sequential Batch Download**: Checks and starts selected downloads one at a time, then lets the browser stream attachment bytes without buffering complete files in application memory. Browser settings control simultaneous transfers and multiple-download prompts.
@@ -222,7 +237,7 @@ OFL licence are included in `client/public/fonts/`.
 ## ⌨️ Keyboard and Accessibility
 
 - Dialogs announce their purpose, contain keyboard focus, close with Escape, and restore focus to the opener. Background controls are inert while a dialog is open.
-- File cards support Enter to open and Space to select. Upload queue items support Alt+Up/Down to reorder before uploading. Popover menus support arrow keys and Escape; selection and privacy controls expose their state.
+- File cards support Enter to open and Space to select. Popover menus support arrow keys and Escape; selection and privacy controls expose their state.
 - Form labels are associated with inputs, errors and notifications are announced, and failed data loads provide retry actions. Desktop and mobile layouts mount only the active sidebar.
 
 ---
@@ -333,6 +348,13 @@ cd server
 npx prisma migrate deploy
 npx prisma generate
 ```
+
+The favourites feature requires migration `20261204000100_favourites`. Apply the
+committed migrations to the intended development database before running the
+updated backend, and include that migration in any later deployment rollout.
+Existing files and folders default to not favourited. Prisma client generation
+alone does not apply the migration to a database.
+
 
 ### 4. Run Development Servers
 
@@ -445,6 +467,18 @@ Browser tests run the built frontend and actual API against a disposable Postgre
 | `POST` | `/api/v1/files/:id/share-user` | 🔒 Protected | Share file with user |
 | `DELETE` | `/api/v1/files/:id/share-user/:targetUserId` | 🔒 Protected | Revoke user access |
 
+Favourites use `PATCH /api/v1/files/:id/favourite` and
+`PATCH /api/v1/folders/:id/favourite`, each with an explicit boolean
+`{ "isFavourite": true }` (or `false`). Only the active item's owner can change it.
+
+`GET /api/v1/files` accepts `favourite=true|false`, `type` (one category or a
+comma-separated list: image/video/audio/pdf/document/archive/other), ISO
+`dateFrom` (inclusive) / `dateTo` (exclusive), byte `minSize` / `maxSize`
+(inclusive), and `sharing=private|public|shared`, alongside existing search,
+sort and pagination parameters. `GET /api/v1/folders?favourite=true` accepts
+server-side search and its own page/limit. Ordinary folder-tree queries retain
+their existing scope.
+
 ### Trash & Recovery
 
 | Method | Endpoint | Auth | Description |
@@ -485,10 +519,12 @@ OAuthAccount
 File
  ├── user             (owner)
  ├── folder?          (optional parent — null = root)
+ ├── isFavourite     (owner preference, defaults to false)
  ├── sharedWith[]     (SharedFile records)
  └── deletedAt?       (soft-delete timestamp — null = active, timestamp = in Trash)
 
 Folder
+ ├── isFavourite     (owner preference, defaults to false)
  ├── user             (owner)
  ├── parent?          (self-referential — null = root)
  ├── children[]       (nested subfolders)

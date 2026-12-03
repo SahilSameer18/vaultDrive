@@ -9,6 +9,7 @@ import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
+import FavouritesPage from "./pages/FavouritesPage";
 import FolderPage from "./pages/FolderPage";
 
 // ─── Secondary / Heavy / Infrequently Visited Pages (Loaded On-Demand) ───────
@@ -39,6 +40,7 @@ export default function AppRoutes() {
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/favourites" element={<FavouritesPage />} />
             <Route path="/folder/:folderId" element={<FolderPage />} />
             <Route path="/shared" element={<SharedWithMePage />} />
             <Route path="/shared-by-me" element={<SharedByMePage />} />

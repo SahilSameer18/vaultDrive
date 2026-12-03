@@ -1,8 +1,7 @@
 import { filesApi } from "../api/files.api";
 
-export const CONCURRENCY_LIMIT = 2;
-export const MAX_BATCH_FILES = 10;
-export const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
+import { CONCURRENCY_LIMIT, MAX_BATCH_FILES } from "./uploadLimits";
+export { CONCURRENCY_LIMIT, MAX_BATCH_FILES, MAX_FILE_SIZE_BYTES } from "./uploadLimits";
 
 export function generateQueueId() {
   return `up_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;

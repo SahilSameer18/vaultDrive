@@ -7,13 +7,8 @@ import WorkspaceLoading from "./components/ui/WorkspaceLoading";
 import Topbar from "./components/layout/Topbar";
 import Sidebar from "./components/layout/Sidebar";
 import DropzoneOverlay from "./components/file/DropzoneOverlay";
-import { useToast } from "./components/ui/Toast";
-import {
-  createQueueItems,
-  processUploadBatch,
-  MAX_BATCH_FILES,
-  MAX_FILE_SIZE_BYTES,
-} from "./utils/uploadQueue";
+import { foldersApi } from "./api/folders.api";
+import { useUploads } from "./context/UploadContext";
 
 export default function AppLayout() {
   const { user } = useAuth();
@@ -35,7 +30,8 @@ export default function AppLayout() {
   });
 
   const location = useLocation();
-  const { addToast } = useToast();
+  const uploads = useUploads();
+  const [dropError, setDropError] = useState("");
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -65,51 +61,32 @@ export default function AppLayout() {
   // Extract folderId from URL if user is inside /folder/:folderId
   const folderMatch = location.pathname.match(/\/folder\/([^/]+)/);
   const currentFolderId = folderMatch ? folderMatch[1] : null;
-  const isExplorerRoute = /^\/dashboard\/?$/.test(location.pathname) || location.pathname.startsWith("/folder/");
+  const isExplorerRoute = /^\/(dashboard|favourites)\/?$/.test(location.pathname) || location.pathname.startsWith("/folder/");
 
-  const handleDroppedFiles = (filesList) => {
-    if (!filesList || filesList.length === 0) return;
-
-    const filesArray = Array.from(filesList).slice(0, MAX_BATCH_FILES);
-    const validFiles = [];
-
-    for (const f of filesArray) {
-      if (f.size > MAX_FILE_SIZE_BYTES) {
-        addToast(`"${f.name}" exceeds 100MB limit`, "error");
-      } else {
-        validFiles.push(f);
-      }
+  const handleDroppedFiles = async (files) => {
+    const capturedFiles = Array.from(files || []);
+    const destinationId = currentFolderId;
+    try {
+      const folder = destinationId ? (await foldersApi.getById(destinationId)).data.data.folder : null;
+      const label = folder?.breadcrumbs?.map((entry) => entry.name).join(" / ") || folder?.name || "My files";
+      const result = uploads.admit(capturedFiles, destinationId, label);
+      setDropError(result.error || "");
+    } catch {
+      setDropError("This upload destination is unavailable. Open a valid folder and try again.");
     }
-
-    if (validFiles.length === 0) return;
-
-    const queueItems = createQueueItems(validFiles);
-    addToast(`Uploading batch of ${validFiles.length} ${validFiles.length === 1 ? "file" : "files"}...`, "info");
-
-    processUploadBatch(queueItems, currentFolderId, {
-      onBatchComplete: (summary) => {
-        window.dispatchEvent(new CustomEvent("vault:files-changed"));
-
-        if (summary.failed === 0) {
-          addToast(`All ${summary.completed} files uploaded successfully!`, "success");
-        } else {
-          addToast(`${summary.completed} uploaded, ${summary.failed} failed`, "warning");
-        }
-      },
-    });
   };
 
   return (
     <div className="vd-design vd-shell">
       <a className="vd-shell__skip" href="#vault-main">Skip to files</a>
-      <DropzoneOverlay onFileDropped={handleDroppedFiles} />
+      <DropzoneOverlay onFileDropped={handleDroppedFiles} destinationLabel={currentFolderId ? "Current folder" : "My files"} />
       <div className={`vd-shell__sidebar ${sidebarCollapsed ? "vd-shell__sidebar--collapsed" : ""}`}>
         {isDesktop && <Sidebar key={user?.id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} />}
       </div>
       <div className="vd-shell__workspace">
         <Topbar key={user?.id} onToggleMobileMenu={() => setMobileMenuOpen((value) => !value)} mobileMenuOpen={mobileMenuOpen} />
         <main id="vault-main" className="vd-shell__main" tabIndex={-1}>
-          <div className="vd-shell__content"><Suspense fallback={<WorkspaceLoading />}>{isExplorerRoute ? <Outlet /> : <div className="legacy-ui vd-shell__legacy-page"><Outlet /></div>}</Suspense></div>
+          <div className="vd-shell__content">{dropError && <div className="vd-feedback vd-feedback--error" role="alert">{dropError}<button type="button" onClick={() => setDropError("")}>Dismiss</button></div>}<Suspense fallback={<WorkspaceLoading />}>{isExplorerRoute ? <Outlet /> : <div className="legacy-ui vd-shell__legacy-page"><Outlet /></div>}</Suspense></div>
         </main>
       </div>
       {mobileMenuOpen && !isDesktop && (

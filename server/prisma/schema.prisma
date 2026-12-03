@@ -53,6 +53,7 @@ model File {
   publicId    String       @unique // One database record per storage asset
   deliveryType String      @default("upload") // Existing assets require the protection migration
   isPublic    Boolean      @default(false)
+  isFavourite Boolean      @default(false)
   shareToken  String?      @unique // random hex token — active until owner revokes
   folderId    String?
   userId      String
@@ -68,6 +69,7 @@ model File {
   @@index([userId])        // fast queries by owner
   @@index([folderId])      // fast queries by folder
   @@index([userId, deletedAt]) // fast filtering for active vs trashed files
+  @@index([userId, deletedAt, isFavourite])
 }
 
 model PendingUpload {
@@ -103,6 +105,7 @@ model Folder {
   name      String
   userId    String
   parentId  String?
+  isFavourite Boolean @default(false)
   parent    Folder?   @relation("FolderTree", fields: [parentId], references: [id])
   children  Folder[]  @relation("FolderTree")
   files     File[]
@@ -116,6 +119,7 @@ model Folder {
   @@index([userId])        // fast queries by owner
   @@index([parentId])      // fast tree traversal
   @@index([userId, deletedAt]) // fast filtering for active vs trashed folders
+  @@index([userId, deletedAt, isFavourite])
 }
 
 model SharedFile {

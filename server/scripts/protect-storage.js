@@ -14,7 +14,8 @@ try {
       // Recover safely if the provider move succeeded but a previous DB update failed.
       asset = await cloudinary.api.resource(file.publicId, { resource_type: file.resourceType, type: "authenticated" });
     } catch (error) {
-      if (error.http_code !== 404) throw error;
+      const detail = error?.error || error;
+      if (detail.http_code !== 404) throw new Error(detail.message || "Unable to inspect storage asset");
       asset = await cloudinary.uploader.rename(file.publicId, file.publicId, {
         resource_type: file.resourceType,
         type: "upload",
@@ -30,7 +31,7 @@ try {
     console.log(`Protected file ${file.id}`);
   }
 } catch (error) {
-  console.error("Storage protection failed:", error.message);
+  console.error("Storage protection failed:", error?.error?.message || error.message || "Unknown provider failure");
   process.exitCode = 1;
 } finally {
   await prisma.$disconnect();

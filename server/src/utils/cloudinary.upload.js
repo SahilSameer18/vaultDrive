@@ -113,7 +113,7 @@ export const getCloudinaryResource = async (publicId, resourceType = "image", de
     try {
       return await cloudinary.api.resource(publicId, { resource_type: type, type: deliveryType });
     } catch (error) {
-      if (error.http_code !== 404) {
+      if ((error?.error || error).http_code !== 404) {
         throw new ApiError(503, "Unable to verify uploaded asset. Please retry.");
       }
     }

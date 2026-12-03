@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import Icon from "../ui/Icon";
+import "../../styles/dropzone.css";
 
-export default function DropzoneOverlay({ onFileDropped }) {
+export default function DropzoneOverlay({ onFileDropped, destinationLabel = "My files" }) {
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
@@ -18,7 +20,7 @@ export default function DropzoneOverlay({ onFileDropped }) {
 
     function handleDragLeave(e) {
       e.preventDefault();
-      dragCounter--;
+      dragCounter = Math.max(0, dragCounter - 1);
       if (dragCounter === 0) {
         setIsDragging(false);
       }
@@ -56,19 +58,12 @@ export default function DropzoneOverlay({ onFileDropped }) {
   if (!isDragging) return null;
 
   return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-6 bg-[var(--theme-bg)]/85 backdrop-blur-md pointer-events-none select-none">
-      <div className="absolute inset-4 sm:inset-8 border-2 border-dashed border-white/25 rounded-3xl animate-pulse" />
-
-      <div className="relative z-10 text-center space-y-4 max-w-md p-8 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)]/95 shadow-2xl">
-        <div className="w-16 h-16 rounded-2xl bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--theme-text)] mx-auto animate-bounce">
-          <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none">
-            <path d="M12 15V3m0 0l-4 4m4-4l4 4M2 17l.621 2.485A2 2 0 0 0 4.561 21h14.878a2 2 0 0 0 1.94-1.515L22 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-
-        <h2 className="text-xl sm:text-2xl font-bold text-[var(--theme-text)] tracking-tight">
-          Release to upload
-        </h2>
+    <div className="vd-design vd-dropzone-overlay" role="status" aria-live="polite">
+      <div className="vd-dropzone-overlay__boundary" aria-hidden="true" />
+      <div className="vd-dropzone-overlay__card">
+        <span className="vd-dropzone-overlay__icon"><Icon name="upload" size={32} /></span>
+        <h2>Release to upload</h2>
+        <p>Destination: {destinationLabel}. Files will be added to your upload queue.</p>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import {
   getSignUpload,
   confirmUpload,
   getFiles,
+  setFileFavourite,
   getFileById,
   updateFile,
   deleteFile,
@@ -30,7 +31,7 @@ import validate from "../middlewares/validate.middleware.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 import { streamOwnedOrSharedFile } from "../controllers/content.controller.js";
 
-import { itemParamsSchema, shareParamsSchema, unshareParamsSchema } from "../validators/common.validator.js";
+import { favouriteSchema, itemParamsSchema, shareParamsSchema, unshareParamsSchema } from "../validators/common.validator.js";
 
 const router = Router();
 
@@ -68,6 +69,8 @@ router.use("/:id", validate(itemParamsSchema));
 
 // Get single file details (owner, public, or shared user)
 router.get("/:id", getFileById);
+
+router.patch("/:id/favourite", validate(favouriteSchema), setFileFavourite);
 
 // Update file metadata (rename, move folder, toggle public)
 router.patch("/:id", validate(updateFileSchema), updateFile);

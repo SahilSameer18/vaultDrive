@@ -45,7 +45,7 @@ test("protection resumes a successful provider conversion without renaming again
 
 test("protection requests the correct source/destination delivery types and CDN invalidation", async () => {
   db.file.findMany = async () => [{ id: "legacy", publicId: "asset", resourceType: "raw" }];
-  provider.api.resource = async () => { throw { http_code: 404 }; };
+  provider.api.resource = async () => { throw { error: { http_code: 404, message: "Resource not found" } }; };
   provider.uploader.rename = async (from, to, options) => {
     assert.equal(from, to);
     assert.equal(options.type, "upload");

@@ -6,7 +6,7 @@ Delivered December 4, 2026. Scope: frontend shell, file/folder workspace and rel
 
 - Pearl/light shell with 232px labelled sidebar, 72px collapsed rail, named tooltips, bounded folder popover and max300px labelled mobile drawer.
 - Search, profile and notification entry points retain their existing behavior. Private lazy-page loading now has a local fallback that keeps the shell visible.
-- Pastel folder silhouettes above a single charcoal file-list/grid-and-details workbench. List is the initial default; view preference persists in the browser. No duplicate Recent tab or unimplemented favourites/filter controls.
+- Pastel folder silhouettes above a single charcoal file-list/grid-and-details workbench. Its raised left header flows through a smooth curve into the lower right edge, matching the selected reference; the single Files heading remains noninteractive. List is the initial default; view preference persists in the browser. No duplicate Recent tab or unimplemented favourites/filter controls.
 - Desktop click inspects; double-click/Open/Enter opens. Touch taps open; Details and Select are available in the menu, with 450ms long-press and a visible selection alternative. Batch selection remains separate from inspection.
 - Responsive nonmodal details / modal drawer, actual metadata and a selected-file access lookup; no fabricated users/counts or per-row recipient requests. Supported small images have lazy thumbnails with a type-cover fallback.
 - Folder create/rename, file rename with preserved extension, Trash confirmation and deep breadcrumb overflow. Failed folder deletion stays open for recovery.

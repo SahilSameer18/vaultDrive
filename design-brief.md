@@ -1,8 +1,8 @@
 # VaultDrive — complete redesign specification
 
-Planning revision 6 · December 4, 2026 · **Phase 1 foundations implemented; verification record below. Phase 2 implemented with brief checks; Phases 3–6 are not started.**
+Planning revision 6 · December 4, 2026 · **Phase 1 foundations implemented; verification record below. Phase 2 implemented with brief checks; Phase 3 implemented with scoped checks; Phases 4–6 are not started.**
 
-This file defines what to build. [The implementation roadmap](docs/UI_IMPLEMENTATION_PLAN.md) defines the phases, dependencies and completion checks. The shared foundations are implemented; the dashboard/workspace implementation is delivered with brief checks; remaining phases have not started. User-confirmed choices are distinguished from the detailed recommendations below; a recommendation is not a claim that the user approved it.
+This file defines what to build. [The implementation roadmap](docs/UI_IMPLEMENTATION_PLAN.md) defines the phases, dependencies and completion checks. The shared foundations are implemented; the dashboard/workspace, favourites, filters and persistent uploads are implemented with scoped checks. Phases4–6 have not started; the configured database was confirmed to already contain the favourite columns and completed migration record. User-confirmed choices are distinguished from the detailed recommendations below; a recommendation is not a claim that the user approved it.
 
 ## Reading order
 
@@ -16,7 +16,7 @@ This file defines what to build. [The implementation roadmap](docs/UI_IMPLEMENTA
 
 ## Planning checkpoint — December 3, 2026
 
-The user explicitly started Phase 1 only after reviewing the selected visual direction. Shared foundations are complete. The user has now explicitly started Phase2 only; do not start Phase3 or later without the next instruction. The rest of this document remains the governing plan.
+The user explicitly started Phase 1 only after reviewing the selected visual direction. Shared foundations are complete. The user has now explicitly started Phase2 only; The user has subsequently started Phase3, now implemented with scoped checks. Do not start Phase4 or later without the next instruction. The rest of this document remains the governing plan.
 
 Confirmed by the user:
 
@@ -78,7 +78,7 @@ Each animation needs a purpose, trigger, start/settled/exit states, duration, ea
 
 The user updated verification on December4: Phases2–5 use brief build/lint/diff checks and small targeted behavior checks where needed. Full suites and functional/rendered review are deferred to Phase6. Each handoff states actual evidence and deferred checks; implementation progress is not a claim of visual or end-to-end verification. Do not write audit reports into README or repurpose the interview guide.
 
-Confirmed next: all three audiences; focused additions (favourites, useful filters, better details); favourites for owned files and folders; desktop one-click selection/details and double-click/Open preview; mobile tap preview, Details in overflow, long-press selection with a visible Select alternative. Remaining review: updated mixed-surface specification, proposed typography/logo, mobile/secondary-page application and phase roadmap. Phase 1 foundations are complete; Phase2 is implemented with brief checks and Phases3–6 have not started.
+Confirmed next: all three audiences; focused additions (favourites, useful filters, better details); favourites for owned files and folders; desktop one-click selection/details and double-click/Open preview; mobile tap preview, Details in overflow, long-press selection with a visible Select alternative. Remaining review: updated mixed-surface specification, proposed typography/logo, mobile/secondary-page application and phase roadmap. Phase 1 foundations are complete; Phase2 and Phase3 are implemented with scoped checks; Phases4–6 have not started.
 
 ## Accepted direction
 
@@ -679,4 +679,16 @@ Implemented the fixed pearl/light shell, 232px labelled sidebar /72px rail and m
 
 Local route loading preserves the shell. File and preview skeletons use surface tokens and reduced-motion/forced-color fallbacks; document-hidden shimmer pauses. Preview text remains bounded, reads cancel on close, media errors offer retry/download, and PDFs validate the content ticket before embedding. Existing upload/share dialogs and management/public pages keep their working flows for redesign in their owning later phases.
 
-The user requested brief verification for intermediate phases. Build, focused lint/diff review and small interaction/format-routing checks are recorded in [the Phase2 handoff](docs/design/PHASE_2_IMPLEMENTATION.md). No browser, full regression, live-provider or database verification is claimed. Phase6 owns the deferred integration review; Phase3 has not started.
+The user requested brief verification for intermediate phases. Build, focused lint/diff review and small interaction/format-routing checks are recorded in [the Phase2 handoff](docs/design/PHASE_2_IMPLEMENTATION.md). No browser, full regression, live-provider or database verification is claimed. Phase6 owns the deferred integration review; At the Phase2 handoff Phase3 had not started; current delivery is recorded below.
+
+## Phase 3 implementation record — December 4, 2026
+
+Implemented owner-only persistent favourites for files/folders, a Favourites route with independent folder/file pagination, pending stars and rollback, and validated server-side type/date/size/sharing filters before count/page queries. File list metadata distinguishes account sharing from public links without per-row recipient queries. Defaultfalse migration and indexes preserve existing rows; public/borrowed metadata omits the owner's preference. Type API supports category unions; the current UI chooses one category at a time. Date presets include today, use local calendar midnights converted to UTC, and have an exclusive next-day boundary; size bands use the specified byte cutoffs.
+
+One user-bound coordinator above routes owns all file-upload UI. Chooser/dropzone capture destinations, share two workers and ten unfinished slots, and expose a persistent panel across internal navigation. Minimize is not cancel; confirmation remains separate from transport progress. Lost save responses retain the same asset payload for idempotent retry, including cancellation while a confirmation retry is queued. Expiry/account changes dispose old work. Both header and account-settings sign-out entry points offer Stay or Stop uploads and sign out. No refresh/close resume promise is added.
+
+See [the Phase3 implementation record](docs/design/PHASE_3_IMPLEMENTATION.md) for actual checks and rollout. No favourites schema migration was applied to the configured database by the agent; a later read-only check confirmed both columns and its completed migration record already exist. A focused mocked-browser module check confirmed dashboard/Favourites render and Manrope loads after fixing the Windows filter import collision; this is not a full browser/regression review. Phase4 has not started. No commits, pushes or deployments were performed.
+
+### Legacy preview repair and approved provider rollout
+
+The reported PDF was a legacy upload-delivery asset; protected content delivery correctly refused it until storage protection was applied. The user explicitly approved all60 legacy asset conversions (59active,1trashed). The existing migration helper needed a fix to recognize Cloudinary Admin SDK errors nested under error; authenticated-only metadata fallback now handles the same shape. All60 records/provider identities were converted without changing file ownership, folders or share records; counts remained59active/1trashed. The reported PDF returned206 application/pdf with a valid PDF signature through signed protected delivery. Error parsing now preserves bounded server reasons instead of labelling every failure as expired access. No app deployment, commit or push was performed.

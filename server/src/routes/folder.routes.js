@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   createFolder,
   getFolders,
+  setFolderFavourite,
   getFolderById,
   updateFolder,
   deleteFolder,
@@ -13,7 +14,7 @@ import {
 import validate from "../middlewares/validate.middleware.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 
-import { itemParamsSchema, folderListSchema } from "../validators/common.validator.js";
+import { favouriteSchema, itemParamsSchema, folderListSchema } from "../validators/common.validator.js";
 
 const router = Router();
 
@@ -30,6 +31,8 @@ router.use("/:id", validate(itemParamsSchema));
 
 // Fetch folder details including contained files and subfolders
 router.get("/:id", getFolderById);
+
+router.patch("/:id/favourite", validate(favouriteSchema), setFolderFavourite);
 
 // Rename or move a folder (includes cycle guard against circular folder structures)
 router.patch("/:id", validate(updateFolderSchema), updateFolder);

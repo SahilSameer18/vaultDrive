@@ -86,9 +86,12 @@ export const createFolder = async (req, res, next) => {
 export const getFolders = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const { parentId } = req.validated.query;
+    const { parentId, favourite, search, page, limit } = req.validated.query;
 
-    const whereClause = { userId, deletedAt: null };
+    const whereClause = { userId, deletedAt: null, purgeRequestedAt: null,
+      ...(favourite !== undefined ? { isFavourite: favourite } : {}),
+      ...(search ? { name: { contains: search, mode: "insensitive" } } : {}),
+    };
     if (parentId === "root" || parentId === "null") {
       whereClause.parentId = null;
     } else if (parentId) {
@@ -97,7 +100,8 @@ export const getFolders = async (req, res, next) => {
 
     const folders = await prisma.folder.findMany({
       where: whereClause,
-      orderBy: { name: "asc" },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      ...(favourite !== undefined ? { skip: (page - 1) * limit, take: limit } : {}),
       include: {
         _count: {
           select: {
@@ -108,11 +112,11 @@ export const getFolders = async (req, res, next) => {
       },
     });
 
-    return res
-      .status(200)
-      .json(
-        new ApiResponse(200, { folders }, "Folders retrieved successfully")
-      );
+    const totalCount = favourite !== undefined ? await prisma.folder.count({ where: whereClause }) : folders.length;
+    return res.status(200).json(new ApiResponse(200, {
+      folders,
+      ...(favourite !== undefined ? { pagination: { page, limit, totalCount, totalPages: Math.ceil(totalCount / limit) } } : {}),
+    }, "Folders retrieved successfully"));
   } catch (error) {
     next(error);
   }
@@ -133,6 +137,7 @@ export const getFolderById = async (req, res, next) => {
             id: true,
             name: true,
             createdAt: true,
+            isFavourite: true,
             _count: {
               select: {
                 files: { where: { deletedAt: null } },
@@ -284,5 +289,16 @@ export const deleteFolder = async (req, res, next) => {
   try {
     const result = await trashItems(req.user.id, [], [req.params.id]);
     return res.json(new ApiResponse(200, result, "Folder and active contents moved to Trash"));
+  } catch (error) { next(error); }
+};
+
+export const setFolderFavourite = async (req, res, next) => {
+  try {
+    const folder = await withUserLock(req.user.id, async (tx) => {
+      const current = await tx.folder.findUnique({ where: { id: req.params.id } });
+      if (!current || current.userId !== req.user.id || current.deletedAt || current.purgeRequestedAt) throw new ApiError(404, "Active folder not found");
+      return tx.folder.update({ where: { id: current.id }, data: { isFavourite: req.body.isFavourite } });
+    });
+    return res.json(new ApiResponse(200, { folder }, "Favourite updated"));
   } catch (error) { next(error); }
 };

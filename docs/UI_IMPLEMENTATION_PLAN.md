@@ -1,6 +1,6 @@
 # VaultDrive UI redesign — implementation phases
 
-Status: **Phase 1 complete and verified. Phase 2 implemented with brief checks; full browser/regression review deferred to Phase6. Phases 3–6 not started**. Updated December 4, 2026.
+Status: **Phase 1 complete and verified. Phase 2 implemented with brief checks; full browser/regression review deferred to Phase6. Phase 3 implemented with scoped checks; Phases 4–6 not started**. Updated December 4, 2026.
 
 [Master design specification](../design-brief.md) is the visual and behavioral authority. Its exact typography, mixed-surface roles, structures, states and motion catalogue apply throughout. Selected pictures are in [design/references](design/references/). This roadmap does not authorize a commit, push, deployment or database migration now.
 
@@ -206,8 +206,10 @@ Local test success does not prove hosted CI, production migration, Google sign-i
 | Mixed mobile/secondary-page and logo/type final review | Pending |
 | Phase 1 foundations | Complete; [verification](design/PHASE_1_VERIFICATION.md) |
 | Phase 2 file workspace | Implemented; [handoff](design/PHASE_2_IMPLEMENTATION.md). Comprehensive verification deferred to Phase6 at user request |
-| Application phases3–6 | Not started |
-| New schema migration / deployed production changes | Not started |
+| Phase 3 features and uploads | Implemented; [handoff](design/PHASE_3_IMPLEMENTATION.md). Configured favourites migration record confirmed; approved legacy storage rollout completed |
+| Application phases4–6 | Not started |
+| Favourite schema migration | Added and checked in disposable PostgreSQL; configured database already records this migration |
+| Deployed production changes | Not performed |
 | Commits / pushes / deployment | Not performed |
 
 
@@ -217,4 +219,12 @@ Shared foundations, self-hosted typography, accessible controls and the developm
 
 ## Phase 2 implementation handoff
 
-The shell, explorer, selection/details, preview, breadcrumbs and affected create/rename/Trash dialogs are implemented. Loading states include a local route fallback so private navigation retains the shell. See [Phase2 delivery and check record](design/PHASE_2_IMPLEMENTATION.md). The user deferred long testing/review to Phase6; this is not a claim of browser-verified appearance or complete regression coverage. Phase3 has not started.
+The shell, explorer, selection/details, preview, breadcrumbs and affected create/rename/Trash dialogs are implemented. Loading states include a local route fallback so private navigation retains the shell. See [Phase2 delivery and check record](design/PHASE_2_IMPLEMENTATION.md). The user deferred long testing/review to Phase6; this is not a claim of browser-verified appearance or complete regression coverage. At the Phase2 handoff Phase3 had not started; see its implementation record below for the current state.
+
+## Phase 3 implementation handoff
+
+Owned file/folder favourites, server-side file filters and a single account-bound persistent upload queue are implemented. Read [the Phase3 handoff](design/PHASE_3_IMPLEMENTATION.md) for exact coverage, scoped results and the database rollout step. Migration `20261204000100_favourites` passed in disposable PostgreSQL; the configured database was subsequently confirmed to already record this migration. The Windows filter-component/helper import collision reported during implementation is fixed. Phase4 has not started; full regression and visual review remain in Phase6.
+
+### Approved legacy storage rollout
+
+During Phase3 the user reported unavailable old-file previews and approved updating all60 legacy assets. The Cloudinary helper was corrected for nested SDK errors; all60 provider assets/database delivery records were converted from upload to authenticated delivery.59 remain active and1 remains in Trash. This is an explicitly approved live storage/data operation, not an application deployment. Full functional/browser review remains deferred.
