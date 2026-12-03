@@ -1,7 +1,7 @@
 # Phase 1 — design foundations
 
-Scope: shared design system only. Dashboard/sidebar migration and features from
-Phases 2–5 are not started. No backend/schema changes, dependencies, commits,
+Scope: shared design system only. This record describes the Phase1 handoff;
+current implementation status is tracked in [the roadmap](../UI_IMPLEMENTATION_PLAN.md). No backend/schema changes, dependencies, commits,
 pushes or deployments.
 
 ## Delivered
@@ -61,7 +61,7 @@ No browser reload upload recovery or theme switching is introduced.
 
 The full application flows checked are registration/login, upload, search, private preview, public share/revoke, Trash/restore and folder navigation/dialog keyboard accessibility on desktop/mobile. Tests use disposable local data, not production services.
 
-Only Phase 1 is complete. Phase 2 remains unstarted and requires the user's next instruction.
+At this handoff only Phase1 was complete. Subsequent phase status is tracked in the roadmap.
 
 Suggested commit message:
 

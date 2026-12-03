@@ -1,6 +1,6 @@
 # VaultDrive UI redesign — implementation phases
 
-Status: **Phase 1 complete and verified. Phases 2–5 not started**. Updated December 3, 2026.
+Status: **Phase 1 complete and verified. Phase 2 implemented with brief checks; full browser/regression review deferred to Phase6. Phases 3–6 not started**. Updated December 4, 2026.
 
 [Master design specification](../design-brief.md) is the visual and behavioral authority. Its exact typography, mixed-surface roles, structures, states and motion catalogue apply throughout. Selected pictures are in [design/references](design/references/). This roadmap does not authorize a commit, push, deployment or database migration now.
 
@@ -10,20 +10,50 @@ Status: **Phase 1 complete and verified. Phases 2–5 not started**. Updated Dec
 | --- | --- | --- |
 | 1 — Foundations | One mixed-surface design system and primitive gallery | Updated specification, selected mixed dashboard and logo/type review |
 | 2 — File workspace | Complete responsive shell, files/folders, inspection/selection/preview | Phase1 accepted |
-| 3 — Flows and focused features | Upload panel, favourites/filters, sharing, Trash, storage/settings | Phase2 accepted; reviewed backend contracts/migration |
-| 4 — Public experience | Full landing, auth, public share, legal and404 | Phase1 accepted; integrate against finished private flows |
-| 5 — Integrated verification | Cross-page consistency, regression fixes, release documentation/evidence | Phases1–4 accepted |
+| 3 — Features and uploads | Favourites/filters, persistent upload panel and truthful progress | Phase2 accepted; reviewed backend contracts/migration |
+| 4 — Management pages and flows | Sharing, Recent uploads, Trash, storage, settings and notifications | Phase3 accepted; shared workspace and upload coordinator |
+| 5 — Public experience | Full landing, auth, public share, legal and404 | Phase4 accepted; shared foundations and finished private flows |
+| 6 — Integrated verification | Cross-page consistency, regression fixes, release documentation/evidence | Phases1–5 accepted |
 
-No calendar estimate is implied. Each phase is a reviewable unit. Phase3 is split into explicit substeps so API/data work and upload state are not hidden in one large visual patch. User requests may narrow a phase; do not automatically start later phases.
+No calendar estimate is implied. Each phase is a reviewable unit. The former Phase3 is split into new Phases3 and4 so features/uploads and management flows each have a complete review checkpoint. No required scope is removed. Phase1 remains complete; five implementation phases remain. Phase0 below is a historical planning checkpoint, not a seventh implementation phase. User requests may narrow a phase; do not automatically start later phases.
+
+## Verification schedule — updated December 4, 2026
+
+The user requested implementation without the lengthy testing pass after every phase. Phases2–5 therefore use a production build, focused lint/diff review and only small targeted checks for changed behavior. Full test suites, database/provider journeys and desktop/mobile browser review are deferred to Phase6. The detailed verification lists below describe coverage to carry forward, not a requirement to rerun the full checks at every handoff. Record what actually ran and do not call an unreviewed interface visually verified. Fix any obvious defect found while implementing; do not defer a known regression just to avoid a check.
 
 ## Rules for every phase
 
 1. Inspect current changes and preserve unrelated user work. Read the master specification and actual source first. Reuse existing architecture and dependencies; state any necessary new dependency before adding it.
 2. Keep changes within phase scope, maintain current access/quota/auth protections, and avoid unsupported UI promises. Images contain illustrative data; real accounts use real server data.
 3. Implement complete states, keyboard and reduced-motion behavior with the visuals. Do not leave dead controls or fake successful actions to match a picture.
-4. Run relevant checks below, inspect desktop/mobile and both light/charcoal surface contexts, investigate introduced failures. Initial render review plus one consolidated correction/recheck pass; expand checks only for new failures/unresolved concerns.
+4. Follow the updated verification schedule above: keep Phases2–5 checks brief and carry full functional/rendered coverage to Phase6. Investigate failures found by the checks that do run; report deferred checks honestly.
 5. Review the diff, remove accidental work, update ordinary README/product/setup information when changed. Keep audit findings/test logs out of README and preserve the interview guide.
 6. Report what changed, what actually ran, remaining limits and suggested1–2line commit message. Do not commit/push without request. Wait for the user's next phase instruction.
+
+## Loading, shimmer and progress — required redesign scope
+
+These are part of the complete redesign, not optional polish. Phase1 delivered shared primitives; it did not finish every page integration. Reuse and refine those primitives without reopening completed work unnecessarily.
+
+| Phase | Loading work and acceptance |
+| --- | --- |
+| 1 — Complete foundation | Shared skeleton, button-busy, loading and feedback primitives exist. Later phases may refine them when integration reveals a defect. |
+| 2 — Workspace | Redesign initial app/session loading, route fallbacks, folder strip, list/grid rows, thumbnails, details and preview loaders. Keep the shell stable and preserve each region's light/charcoal background. |
+| 3 — Features/uploads | Favourites and filter request states; truthful queued/signing/uploading/confirming/saved progress; independent retry/cancel/failure states. |
+| 4 — Management | Sharing and permission checks, notifications, Recent uploads, Trash, storage, settings, avatar and mutation loading with inline recovery. |
+| 5 — Public pages | Auth/Google handoff, public-share metadata/media, lazy assets and route fallbacks. Keep forms and landing content usable while assets load. |
+| 6 — Final audit | Check all loading paths under slow, failed, interrupted, cached and out-of-order responses; remove obsolete loaders and fix remaining inconsistencies. |
+
+### Visual and behavior contract
+
+- Full-page loading: compact existing brand mark and readable status on pearl; no spinning lock, long intro, artificial minimum delay or invented percentage. Reserve it for genuine initial/session work; in-app navigation keeps the usable shell visible.
+- Skeletons match the final geometry: folder silhouettes, file rows/cards, thumbnail boxes, details metadata, storage and settings sections. Reserve media dimensions and text widths to prevent avoidable layout jumps. Use context tokens for pearl and charcoal; no white flash inside the dark workbench.
+- Shimmer uses a restrained low-contrast highlight, a 1400ms linear cycle and transform/opacity animation on a bounded overlay. No animated blur or layout properties. Animate only visible pending regions; stop on settle/unmount or hidden document. Reduced motion and forced colors use static blocks. Do not shimmer already loaded content.
+- Initial reads may use skeletons. Background refresh preserves current same-scope data with a quiet updating indicator; clear inaccessible or previous-account data immediately. Never present failed requests as empty data or keep a skeleton looping after an error. Ignore stale responses and cancel obsolete reads where supported.
+- Busy buttons keep width and an accessible action name, prevent duplicate submissions, and preserve form input on failure. Media loaders fail independently into a type cover, Retry or an honest unsupported-preview state.
+- Mark the affected region busy and announce concise status changes with an appropriate status region. Decorative skeleton shapes are hidden from assistive technology, never focusable, and do not produce per-frame or per-percent announcements. Loading does not steal focus.
+- On success remove the placeholder promptly; any visual handoff is brief and interruptible. On error stop animation and show recovery for that request. Real uploads retain explicit confirming/saved distinctions and the established retry/cancellation rules.
+
+Verification in each owning phase: observe initial load, fast cached load, slow request, refresh, success, failure/retry, route/unmount and session change. Check keyboard, screen-reader semantics, reduced motion, forced colors, narrow/mobile layout and both surface contexts. Add meaningful request-state tests; final screenshots alone do not prove correct loading behavior.
 
 ## Phase 0 — finish planning and visual approval
 
@@ -82,7 +112,7 @@ Likely files: `app.layout.jsx`, `components/layout/*`, `components/explorer/Vaul
 
 Exit: usable file workspace with preserved backend behavior and responsive access to all actions. Favourites/filter controls are not shipped as dead placeholders before Phase3 integration. User reviews representative actual explorer and mobile behavior.
 
-## Phase 3 — working flows and accepted additions
+## Phase 3 — focused features and persistent uploads
 
 ### 3A — agree data contracts, implement favourites and filters
 
@@ -100,7 +130,17 @@ Exit: usable file workspace with preserved backend behavior and responsive acces
 - Add supported browser unload warning for active work and explicit Stay/Stop uploads and sign out choice. Keep security-driven expiry immediate.
 - Verify navigating settings/Trash/folders/landing, adding another batch/concurrency, panel reopen, cancellations, lost confirmation response, partial failure, stale callbacks and StrictMode. Use provider substitutes and real DB; no production files.
 
-### 3C — finish working pages and management dialogs
+Likely files: accepted server schema/migration/validators/routes/controllers and scoped tests; client API/hooks; favourites page; upload coordinator and panel. Backend changes stay feature-specific.
+
+### Verify and review
+
+Run relevant client/server suites, lint/build and isolated PostgreSQL migration/query checks. Inspect favourites/filter and upload journeys on desktop/mobile, including slow responses, cancellation, confirmation failure, retry and reduced motion. Upload progress must remain real and accessible across routes.
+
+Exit: favourites, filters and one persistent queue work end to end; migration tested in isolation, quota/access protections retained, no fake controls. Review 3A/3B results, update ordinary README/setup and migration notes, report actual checks and stop.
+
+## Phase 4 — management pages and working flows
+
+### Build order
 
 Move-to-folder UI is explicitly deferred: no Move item, destination picker, new move dialog or drag-to-folder mutation in Phase 3 or other redesign phases. Existing server move capability/tests stay intact. Move to Trash and Restore remain required; their names do not imply folder-move UI scope.
 
@@ -109,11 +149,15 @@ Move-to-folder UI is explicitly deferred: no Move item, destination picker, new 
 - Profile/avatar/password semantics unchanged; no Appearance section or mode selector. Explain true quota/cleanup accounting and root-restore fallback. No fake upgrade/forgot-password/unlink/device-management buttons.
 - Verify share/revoke across owner/recipient/public contexts, unsuccessful copy/grant, partial batch Trash, pending purge, provider cleanup failure, avatar errors, Google-only/password states and sign-out upload handling.
 
-Likely files: accepted server schema/migration/validators/routes/controllers and scoped tests; client API/hook changes; favourites page; upload coordinator/context and panel; shared management components; existing private page files. Backend changes stay feature-specific, no unrelated auth/storage rewrite.
+Likely files: shared management components, existing private pages and scoped hooks/tests. Reuse Phase3 APIs and upload coordinator; no unrelated auth/storage rewrite.
 
-Exit: all accepted additions and private pages work end to end, migration tested in isolation, quota/access behavior retained, no fake controls or inconsistent queue instances. Review phase3A/3B/3C results as separate checkpoints inside the phase. Update README/setup and deployment migration notes as appropriate.
+### Verify and review
 
-## Phase 4 — full public experience
+Run relevant client/server tests, lint/build and browser journeys for the management behaviors listed above. Inspect populated/loading/empty/error/pending states on desktop/mobile in their actual light or charcoal regions. Check keyboard/focus, slow requests, permission loss and partial success. Confirm uploads remain visible and correctly scoped while moving between these pages.
+
+Exit: all private management pages and dialogs work end to end with accurate permissions, quota and cleanup states. Update ordinary README/product instructions, report actual checks and stop.
+
+## Phase 5 — full public experience
 
 ### Build order
 
@@ -134,7 +178,7 @@ Likely files: landing page/components, Login/Register/auth helper, PublicSharePa
 
 Exit: approved full public journey matches private UI, with honest sample content and usable mobile light forms and dark preview surfaces. Update README description to match the implemented product.
 
-## Phase 5 — integrated verification and handoff
+## Phase 6 — integrated verification and handoff
 
 ### Final coverage
 
@@ -161,11 +205,16 @@ Local test success does not prove hosted CI, production migration, Google sign-i
 | Expanded/collapsed sidebar references | Recorded; light labelled sidebar + subtle curved icon rail, mobile labelled drawer |
 | Mixed mobile/secondary-page and logo/type final review | Pending |
 | Phase 1 foundations | Complete; [verification](design/PHASE_1_VERIFICATION.md) |
-| Application phases2–5 | Not started |
+| Phase 2 file workspace | Implemented; [handoff](design/PHASE_2_IMPLEMENTATION.md). Comprehensive verification deferred to Phase6 at user request |
+| Application phases3–6 | Not started |
 | New schema migration / deployed production changes | Not started |
 | Commits / pushes / deployment | Not performed |
 
 
 ## Phase 1 completion
 
-Shared foundations, self-hosted typography, accessible controls and the development gallery are complete. See [the verification record](design/PHASE_1_VERIFICATION.md) and [desktop specimen](design/phase-1/foundations-desktop.png). Application layouts and new feature APIs remain for Phases 2–5. No commit, push or deployment was performed.
+Shared foundations, self-hosted typography, accessible controls and the development gallery are complete. See [the verification record](design/PHASE_1_VERIFICATION.md) and [desktop specimen](design/phase-1/foundations-desktop.png). Application layouts and new feature APIs remain for Phases 2–6. No commit, push or deployment was performed.
+
+## Phase 2 implementation handoff
+
+The shell, explorer, selection/details, preview, breadcrumbs and affected create/rename/Trash dialogs are implemented. Loading states include a local route fallback so private navigation retains the shell. See [Phase2 delivery and check record](design/PHASE_2_IMPLEMENTATION.md). The user deferred long testing/review to Phase6; this is not a claim of browser-verified appearance or complete regression coverage. Phase3 has not started.

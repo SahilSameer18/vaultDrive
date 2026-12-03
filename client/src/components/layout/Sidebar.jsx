@@ -1,25 +1,24 @@
 import RequestError from "../ui/RequestError";
 import { useLatestRequest } from "../../hooks/useLatestRequest";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef, useId } from "react";
 import { NavLink, useLocation, Link, useNavigate } from "react-router-dom";
 import { filesApi } from "../../api/files.api";
 import { foldersApi } from "../../api/folders.api";
-import { useAuth } from "../../context/AuthContext";
 import { formatBytes } from "../../utils/formatters";
 import FolderSidebar from "../folder/FolderSidebar";
 import RenameFolderModal from "../folder/RenameFolderModal";
 import DeleteConfirmModal from "../ui/DeleteConfirmModal";
-import UserAvatar from "../ui/UserAvatar";
+import Icon from "../ui/Icon";
+import { Brand, IconButton } from "../ui/foundations";
 
 const TOTAL_QUOTA_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB Quota
 
 export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggleCollapse }) {
-  const { user } = useAuth();
   const [renameTarget, setRenameTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [allFolders, setAllFolders] = useState([]);
   const [totalStorageBytes, setTotalStorageBytes] = useState(0);
-  const { run, cancel, error } = useLatestRequest();
+  const { run, cancel, loading, error } = useLatestRequest();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -42,37 +41,34 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
 
   const handleDeleteSubmit = async () => {
     if (!deleteTarget) return;
-    try {
-      const deletedId = deleteTarget.id;
-      await foldersApi.delete(deletedId);
-      window.dispatchEvent(new CustomEvent("vault:files-changed"));
+    const deletedId = deleteTarget.id;
+    await foldersApi.delete(deletedId);
+    window.dispatchEvent(new CustomEvent("vault:files-changed"));
 
-      // Extract current active folder ID from URL /folder/:activeFolderId
-      const folderMatch = location.pathname.match(/\/folder\/([^/]+)/);
-      const activeFolderId = folderMatch ? folderMatch[1] : null;
+    // Extract current active folder ID from URL /folder/:activeFolderId
+    const folderMatch = location.pathname.match(/\/folder\/([^/]+)/);
+    const activeFolderId = folderMatch ? folderMatch[1] : null;
 
-      if (activeFolderId) {
-        let isCurrentOrDescendant = activeFolderId === deletedId;
-        if (!isCurrentOrDescendant && allFolders.length > 0) {
-          const foldersById = new Map(allFolders.map((folder) => [folder.id, folder]));
-          const visited = new Set();
-          let curr = foldersById.get(activeFolderId);
-          while (curr && curr.parentId && !visited.has(curr.id)) {
-            visited.add(curr.id);
-            if (curr.parentId === deletedId) {
-              isCurrentOrDescendant = true;
-              break;
-            }
-            curr = foldersById.get(curr.parentId);
+    if (activeFolderId) {
+      let isCurrentOrDescendant = activeFolderId === deletedId;
+      if (!isCurrentOrDescendant && allFolders.length > 0) {
+        const foldersById = new Map(allFolders.map((folder) => [folder.id, folder]));
+        const visited = new Set();
+        let curr = foldersById.get(activeFolderId);
+        while (curr && curr.parentId && !visited.has(curr.id)) {
+          visited.add(curr.id);
+          if (curr.parentId === deletedId) {
+            isCurrentOrDescendant = true;
+            break;
           }
-        }
-        if (isCurrentOrDescendant) {
-          navigate("/dashboard");
+          curr = foldersById.get(curr.parentId);
         }
       }
-    } finally {
-      setDeleteTarget(null);
+      if (isCurrentOrDescendant) {
+        navigate("/dashboard");
+      }
     }
+    setDeleteTarget(null);
   };
 
   const usedPercentage = Math.min(
@@ -80,316 +76,110 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
     parseFloat(((totalStorageBytes / TOTAL_QUOTA_BYTES) * 100).toFixed(1))
   );
 
+  const tooltipId = useId();
+  const folderPopoverRef = useRef(null);
+  const folderTriggerRef = useRef(null);
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [tooltip, setTooltip] = useState(null);
+
+  useEffect(() => {
+    if (!foldersOpen) return;
+    folderPopoverRef.current?.querySelector("a, button")?.focus();
+    const dismiss = (event) => {
+      if (!folderPopoverRef.current?.contains(event.target) && !folderTriggerRef.current?.contains(event.target)) setFoldersOpen(false);
+    };
+    const escape = (event) => {
+      if (event.key === "Escape" && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        event.preventDefault(); setFoldersOpen(false); folderTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
+  }, [foldersOpen]);
+
+  useEffect(() => {
+    if (!tooltip) return;
+    // Dismiss only the hint; dialogs and menus keep ownership of Escape.
+    const dismissHint = (event) => { if (event.key === "Escape") setTooltip(null); };
+    document.addEventListener("keydown", dismissHint, true);
+    return () => document.removeEventListener("keydown", dismissHint, true);
+  }, [tooltip]);
+
+  const hint = (label) => ({
+    "aria-describedby": collapsed && tooltip?.label === label ? tooltipId : undefined,
+    onMouseEnter: (event) => collapsed && setTooltip({ label, top: event.currentTarget.getBoundingClientRect().top + 22 }),
+    onFocus: (event) => collapsed && setTooltip({ label, top: event.currentTarget.getBoundingClientRect().top + 22 }),
+    onMouseLeave: () => setTooltip(null),
+    onBlur: () => setTooltip(null),
+  });
+  const closeNavigation = () => { setFoldersOpen(false); setTooltip(null); onCloseMobileMenu?.(); };
+  const links = [
+    ["/dashboard", "My files", "folder"],
+    ["/shared", "Shared with me", "incoming"],
+    ["/shared-by-me", "Shared by me", "outgoing"],
+    ["/recent", "Recent uploads", "clock"],
+    ["/trash", "Trash", "trash"],
+  ];
+  const folderTree = <FolderSidebar folders={allFolders} onSelectFolder={closeNavigation} onRenameFolder={setRenameTarget} onDeleteFolder={setDeleteTarget} />;
+
   return (
-    <aside className="h-full w-full select-none flex flex-col justify-between border-r border-[var(--theme-border)] bg-[var(--theme-surface)] overflow-hidden">
-      
-      <RequestError message={error} onRetry={loadStatsAndFolders} />
-      {/* ── Top Section: Nav Links & Folder Tree ───────────────────────── */}
-      <div className={`space-y-4 overflow-y-auto flex-1 scrollbar-thin ${collapsed ? "p-2 sm:p-2.5" : "p-3 sm:p-4"}`}>
-        
-        {/* Mobile Drawer Header with Logo & Touch Close Target */}
-        <div className="flex items-center justify-between pb-3.5 border-b border-[var(--theme-border)] lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[var(--theme-panel)] border border-vault-accent/40 flex items-center justify-center shadow-md">
-              <svg className="w-4 h-4 text-vault-accent" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" strokeWidth="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                <circle cx="12" cy="16" r="1.5" fill="currentColor" />
-              </svg>
-            </div>
-            <div>
-              <span className="font-bold text-sm tracking-tight text-[var(--color-vault-text)]">VaultDrive</span>
-              <p className="text-xs text-[var(--color-vault-muted)] leading-none mt-0.5">Cloud Storage</p>
-            </div>
-          </div>
-
-          {onCloseMobileMenu && (
-            <button
-              type="button"
-              onClick={onCloseMobileMenu}
-              className="p-1.5 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-panel)] text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] transition-colors cursor-pointer"
-              aria-label="Close navigation menu"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          )}
-        </div>
-
-        {/* Mobile User Quick Info Pill */}
-        <Link
-          to="/profile"
-          onClick={onCloseMobileMenu}
-          className="flex lg:hidden items-center gap-2.5 p-2.5 rounded-xl depth-vault-card border border-[var(--theme-border)] hover:border-white/20 transition-colors"
-        >
-          <UserAvatar user={user} size="sm" />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold text-[var(--color-vault-text)] truncate">{user?.username || "Vault User"}</p>
-            <p className="text-xs text-[var(--color-vault-muted)] truncate">{user?.email}</p>
-          </div>
-          <svg className="w-3.5 h-3.5 text-[var(--color-vault-muted)]" viewBox="0 0 24 24" fill="none">
-            <path d="m9 18 6-6-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
-
-        {/* Desktop Collapse / Expand Header */}
-        {onToggleCollapse && (
-          <div className="hidden lg:flex items-center justify-between px-1 pb-1">
-            {!collapsed ? (
-              <span className="text-xs font-semibold text-[var(--color-vault-muted)] flex items-center gap-1.5">
-                Navigation
-              </span>
-            ) : null}
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              className={`p-1.5 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-panel)] text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:border-white/20 transition-all cursor-pointer ${
-                collapsed ? "mx-auto" : ""
-              }`}
-              title={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
-                {collapsed ? (
-                  <path d="M13 17l5-5-5-5M6 17l5-5-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                ) : (
-                  <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                )}
-              </svg>
-            </button>
-          </div>
-        )}
-
-        {/* Core Navigation Links */}
-        <nav className="space-y-1">
-          <NavLink
-            to="/dashboard"
-            onClick={onCloseMobileMenu}
-            title={collapsed ? "My Vault" : undefined}
-            className={({ isActive }) =>
-              `flex items-center rounded-xl text-xs font-medium transition-all group relative ${
-                collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
-              } ${
-                isActive
-                  ? "bg-vault-accent/10 text-vault-accent border border-vault-accent/30 font-semibold shadow-sm depth-vault-card"
-                  : "text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:bg-[var(--theme-panel)] border border-transparent"
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && !collapsed && (
-                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-vault-accent" />
-                )}
-                <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="none">
-                  <path d="M3 7h5l2 3h11v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" stroke="currentColor" strokeWidth="2" />
-                </svg>
-                {!collapsed && <span className="truncate">My Vault</span>}
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/shared"
-            onClick={onCloseMobileMenu}
-            title={collapsed ? "Shared with Me" : undefined}
-            className={({ isActive }) =>
-              `flex items-center rounded-xl text-xs font-medium transition-all group relative ${
-                collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
-              } ${
-                isActive
-                  ? "bg-vault-accent/10 text-vault-accent border border-vault-accent/30 font-semibold shadow-sm depth-vault-card"
-                  : "text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:bg-[var(--theme-panel)] border border-transparent"
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && !collapsed && (
-                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-vault-accent" />
-                )}
-                <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="none">
-                  <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth="2" />
-                  <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
-                  <circle cx="18" cy="19" r="3" stroke="currentColor" strokeWidth="2" />
-                  <path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5" stroke="currentColor" strokeWidth="2" />
-                </svg>
-                {!collapsed && <span className="truncate">Shared with Me</span>}
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/shared-by-me"
-            onClick={onCloseMobileMenu}
-            title={collapsed ? "Shared by Me" : undefined}
-            className={({ isActive }) =>
-              `flex items-center rounded-xl text-xs font-medium transition-all group relative ${
-                collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
-              } ${
-                isActive
-                  ? "bg-vault-accent/10 text-vault-accent border border-vault-accent/30 font-semibold shadow-sm depth-vault-card"
-                  : "text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:bg-[var(--theme-panel)] border border-transparent"
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && !collapsed && (
-                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-vault-accent" />
-                )}
-                <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="none">
-                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  <polyline points="16 6 12 2 8 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  <line x1="12" y1="2" x2="12" y2="15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-                {!collapsed && <span className="truncate">Shared by Me</span>}
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/recent"
-            onClick={onCloseMobileMenu}
-            title={collapsed ? "Recent Activity" : undefined}
-            className={({ isActive }) =>
-              `flex items-center rounded-xl text-xs font-medium transition-all group relative ${
-                collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
-              } ${
-                isActive
-                  ? "bg-vault-accent/10 text-vault-accent border border-vault-accent/30 font-semibold shadow-sm depth-vault-card"
-                  : "text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:bg-[var(--theme-panel)] border border-transparent"
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && !collapsed && (
-                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-vault-accent" />
-                )}
-                <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
-                  <path d="M12 7v5l3 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-                {!collapsed && <span className="truncate">Recent Activity</span>}
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/trash"
-            onClick={onCloseMobileMenu}
-            title={collapsed ? "Trash Bin" : undefined}
-            className={({ isActive }) =>
-              `flex items-center rounded-xl text-xs font-medium transition-all group relative ${
-                collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
-              } ${
-                isActive
-                  ? "bg-vault-accent/10 text-vault-accent border border-vault-accent/30 font-semibold shadow-sm depth-vault-card"
-                  : "text-[var(--color-vault-muted)] hover:text-[var(--color-vault-text)] hover:bg-[var(--theme-panel)] border border-transparent"
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && !collapsed && (
-                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-vault-accent" />
-                )}
-                <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="none">
-                  <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-                {!collapsed && <span className="truncate">Trash Bin</span>}
-              </>
-            )}
-          </NavLink>
-        </nav>
-
-        {/* Directory Folder Tree (Visible when expanded) */}
-        {!collapsed && allFolders.length > 0 && (
-          <div className="pt-3 border-t border-[var(--theme-border)]">
-            <div className="px-1 pb-2 flex items-center justify-between text-xs text-[var(--color-vault-muted)]">
-              <span>Folders</span>
-              <span>{allFolders.length}</span>
-            </div>
-            <FolderSidebar
-              folders={allFolders}
-              onSelectFolder={onCloseMobileMenu}
-              onRenameFolder={(folder) => setRenameTarget(folder)}
-              onDeleteFolder={(folder) => setDeleteTarget(folder)}
-            />
-          </div>
-        )}
-
+    <aside className={`vd-sidebar ${collapsed ? "vd-sidebar--collapsed" : ""}`} aria-label="Vault navigation">
+      <div className="vd-sidebar__brand">
+        <Link to="/dashboard" onClick={closeNavigation} aria-label="VaultDrive home"><Brand compact={collapsed} /></Link>
+        {onCloseMobileMenu && <IconButton label="Close navigation menu" icon="close" onClick={onCloseMobileMenu} />}
       </div>
-
-      {/* ── Bottom Section: Swiss Telemetry Storage Gauge ────────────────── */}
-      {!collapsed ? (
-        <Link
-          to="/storage"
-          onClick={onCloseMobileMenu}
-          className="p-3.5 border-t border-[var(--theme-border)] bg-[var(--theme-panel)]/40 hover:bg-[var(--theme-panel)]/80 transition-colors shrink-0 space-y-2.5 block group cursor-pointer"
-          title="View Storage Details"
-        >
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[var(--color-vault-muted)] group-hover:text-[var(--color-vault-text)] transition-colors font-medium">
-              Storage Used
-            </span>
-            <span className="text-vault-accent font-semibold px-1.5 py-0.5 rounded bg-vault-accent/10 border border-vault-accent/25">
-              {usedPercentage}%
-            </span>
-          </div>
-
-          {/* Precision Architectural Progress Bar */}
-          <div className="h-1.5 w-full rounded-full bg-[var(--theme-surface)] border border-[var(--theme-border)] overflow-hidden p-[1px]">
-            <div
-              className="h-full bg-gradient-to-r from-vault-accent via-amber-400 to-vault-accent rounded-full transition-all duration-500 shadow-sm"
-              style={{ width: `${Math.max(2, usedPercentage)}%` }}
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-vault-muted)]">
-            <span>{formatBytes(totalStorageBytes)}</span>
-            <span className="opacity-70">1.00 GB limit</span>
-          </div>
+      {onToggleCollapse && <div className="vd-sidebar__collapse">
+        {!collapsed && <span>Your workspace</span>}
+        <button {...hint(collapsed ? "Expand sidebar" : "Collapse sidebar")} type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} onClick={() => { setTooltip(null); setFoldersOpen(false); onToggleCollapse(); }}>
+          <ShellIcon name={collapsed ? "expand" : "collapse"} />
+        </button>
+      </div>}
+      <div className="vd-sidebar__scroll">
+        <nav className="vd-sidebar__nav" aria-label="Main navigation">
+          {links.map(([to, label, icon]) => <NavLink key={to} to={to} {...hint(label)} aria-label={collapsed ? label : undefined} onClick={closeNavigation} className={({ isActive }) => `vd-nav-link ${isActive || (to === "/dashboard" && location.pathname.startsWith("/folder/")) ? "vd-nav-link--active" : ""}`}>
+            <ShellIcon name={icon} />{!collapsed && <span>{label}</span>}
+          </NavLink>)}
+        </nav>
+        <RequestError message={error} onRetry={loadStatsAndFolders} />
+        {collapsed ? <button ref={folderTriggerRef} type="button" {...hint("Folders")} className="vd-nav-link vd-sidebar__folder-trigger" aria-label="Folders" aria-expanded={foldersOpen} aria-controls="vault-folder-popover" onClick={() => { setTooltip(null); setFoldersOpen((open) => !open); }}><Icon name="folder" /></button> : <section className="vd-sidebar__folders" aria-label="Folders">
+          <div className="vd-sidebar__section-label"><span>Folders</span><span>{loading && !allFolders.length ? "…" : allFolders.length}</span></div>
+          {folderTree}
+          {!loading && !error && !allFolders.length && <p className="vd-sidebar__empty">Your folders will appear here.</p>}
+        </section>}
+      </div>
+      {collapsed && foldersOpen && <section ref={folderPopoverRef} id="vault-folder-popover" className="vd-sidebar__folder-popover" aria-label="Folders">
+        <div className="vd-sidebar__section-label"><strong>Folders</strong><IconButton label="Close folders" icon="close" onClick={() => { setFoldersOpen(false); folderTriggerRef.current?.focus(); }} /></div>
+        {folderTree}
+        {!allFolders.length && <p className="vd-sidebar__empty">{loading ? "Loading folders…" : error ? "Folders could not be loaded." : "Create a folder in My files to get started."}</p>}
+      </section>}
+      <div className="vd-sidebar__footer">
+        <Link to="/storage" {...hint("Storage")} onClick={closeNavigation} className="vd-sidebar__storage" aria-label={collapsed ? `Storage: ${loading ? "loading" : error ? "unavailable" : `${formatBytes(totalStorageBytes)} of 1 GB used`}` : undefined}>
+          <div className="vd-sidebar__storage-title"><ShellIcon name="storage" />{!collapsed && <span>Storage</span>}</div>
+          {!collapsed && <>
+            <div className="vd-sidebar__storage-copy">{loading ? "Loading usage…" : error ? "Usage unavailable" : <><span><strong>{formatBytes(totalStorageBytes)}</strong> of 1 GB used</span><span>{usedPercentage}%</span></>}</div>
+            <div className="vd-sidebar__meter" aria-hidden="true"><span style={{ width: `${error || loading ? 0 : usedPercentage}%` }} /></div>
+          </>}
         </Link>
-      ) : (
-        <Link
-          to="/storage"
-          onClick={onCloseMobileMenu}
-          className="p-3 border-t border-[var(--theme-border)] bg-[var(--theme-panel)]/40 hover:bg-[var(--theme-panel)] transition-colors shrink-0 flex flex-col items-center justify-center gap-1 group cursor-pointer"
-          title={`Storage: ${formatBytes(totalStorageBytes)} / 1 GB (${usedPercentage}% used)`}
-        >
-          <div className="w-8 h-8 rounded-lg bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--color-vault-muted)] group-hover:border-white/20 transition-colors shadow-sm">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </div>
-          <span className="text-[9px] font-mono font-semibold text-[var(--color-vault-muted)] group-hover:text-[var(--color-vault-text)]">
-            {usedPercentage}%
-          </span>
-        </Link>
-      )}
-
-      {/* Rename Folder Modal */}
-      <RenameFolderModal
-        isOpen={!!renameTarget}
-        onClose={() => setRenameTarget(null)}
-        folder={renameTarget}
-        onRenameFolder={handleRenameSubmit}
-      />
-
-      {/* Delete / Move to Trash Folder Modal */}
-      <DeleteConfirmModal
-        isOpen={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        title="Move Folder to Trash"
-        description="Are you sure you want to move this folder to Trash? All subfolders and files inside will be moved to Trash together and can be restored anytime."
-        itemName={deleteTarget?.name || ""}
-        confirmText="Move to Trash"
-        onConfirm={handleDeleteSubmit}
-      />
-
+        <Link to="/profile" {...hint("Account settings")} onClick={closeNavigation} className="vd-nav-link" aria-label={collapsed ? "Account settings" : undefined}><ShellIcon name="settings" />{!collapsed && <span>Account settings</span>}</Link>
+      </div>
+      {collapsed && tooltip && <span id={tooltipId} role="tooltip" className="vd-sidebar__tooltip" style={{ top: tooltip.top }}>{tooltip.label}</span>}
+      <RenameFolderModal isOpen={!!renameTarget} onClose={() => setRenameTarget(null)} folder={renameTarget} onRenameFolder={handleRenameSubmit} />
+      <DeleteConfirmModal isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Move Folder to Trash" description="This folder and its contents will move to Trash. You can restore them until they are permanently deleted." itemName={deleteTarget?.name || ""} confirmText="Move to Trash" onConfirm={handleDeleteSubmit} />
     </aside>
   );
+}
+
+function ShellIcon({ name }) {
+  if (["folder", "trash"].includes(name)) return <Icon name={name} />;
+  const paths = {
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    incoming: <><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2m3-15a3 3 0 0 1 0 6m1 4 3 3-3 3m-3-3h6" /></>,
+    outgoing: <><path d="m21 3-7 18-3-8-8-3 18-7Zm0 0L11 13" /></>,
+    storage: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7" /></>,
+    settings: <><path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3Z" /><circle cx="12" cy="12" r="3" /></>,
+    expand: <><path d="m10 8 4 4-4 4" /><rect x="3" y="4" width="18" height="16" rx="3" /></>,
+    collapse: <><path d="m14 8-4 4 4 4" /><rect x="3" y="4" width="18" height="16" rx="3" /></>,
+  };
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }

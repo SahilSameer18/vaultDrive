@@ -1,3 +1,4 @@
+import { usePageVisibility } from "../../hooks/usePageVisibility";
 import Icon from "./Icon";
 
 export function EmptyState({ title, description, icon = "folder", children }) {
@@ -10,7 +11,8 @@ export function EmptyState({ title, description, icon = "folder", children }) {
 }
 
 export function Skeleton({ label = "Loading", lines = 2 }) {
-  return <div className="vd-stack" role="status" aria-label={label}>
+  const visible = usePageVisibility();
+  return <div className="vd-stack" role="status" aria-label={label} aria-busy="true" data-motion-paused={!visible || undefined}>
     {Array.from({ length: Math.max(1, Math.min(10, lines)) }, (_, index) => <span key={index} aria-hidden="true" className="vd-skeleton" style={{ width: index % 2 ? "70%" : "100%" }} />)}
   </div>;
 }

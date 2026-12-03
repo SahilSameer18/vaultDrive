@@ -1,16 +1,22 @@
 import FolderBreadcrumb from "../folder/FolderBreadcrumb";
 import RequestError from "../../components/ui/RequestError";
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { useAuth } from "../../context/AuthContext";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button, IconButton } from "../ui/foundations";
+import { EmptyState } from "../ui/feedback";
+import WorkspaceItem from "./WorkspaceItem";
+import WorkspaceDetails from "./WorkspaceDetails";
+import "./workspace.css";
+import FileSkeleton from "../ui/FileSkeleton";
+import { usePageVisibility } from "../../hooks/usePageVisibility";
 import { useFolders } from "../../hooks/useFolders";
 import { useFiles } from "../../hooks/useFiles";
 import { useToast } from "../../components/ui/Toast";
 import { useSearch } from "../../context/SearchContext";
 import { filesApi } from "../../api/files.api";
 import { handleFileDownload } from "../../utils/download";
+import { formatBytes } from "../../utils/formatters";
 
-import FileGrid from "../../components/file/FileGrid";
-import FileSkeleton from "../../components/ui/FileSkeleton";
 import UploadModal from "../../components/file/UploadModal";
 import ShareModal from "../../components/file/ShareModal";
 import FilePreviewModal from "../../components/file/FilePreviewModal";
@@ -18,16 +24,19 @@ import CreateFolderModal from "../../components/folder/CreateFolderModal";
 import RenameFolderModal from "../../components/folder/RenameFolderModal";
 import RenameFileModal from "../../components/file/RenameFileModal";
 import DeleteConfirmModal from "../../components/ui/DeleteConfirmModal";
-import FileSortDropdown from "../../components/file/FileSortDropdown";
 import PaginationControls from "../../components/ui/PaginationControls";
-import BatchActionBar from "../../components/ui/BatchActionBar";
 
 export default function VaultExplorer({ folderId = null }) {
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const visible = usePageVisibility();
+  const headingRef = useRef(null);
+  const restoreFocus = useRef(false);
+  const inspectionTrigger = useRef(null);
+  const [sharingRevision, setSharingRevision] = useState(0);
   const { addToast } = useToast();
-  const { searchQuery } = useSearch();
+  const { searchQuery, setSearchQuery } = useSearch();
 
-  const [viewMode, setViewMode]                     = useState("grid");
+  const [viewMode, setViewMode]                     = useState(() => { try { return localStorage.getItem("vault:files-view") === "grid" ? "grid" : "list"; } catch { return "list"; } });
   const [isUploadOpen, setIsUploadOpen]             = useState(false);
   const [isFolderOpen, setIsFolderOpen]             = useState(false);
   const [shareFile, setShareFile]                   = useState(null);
@@ -35,6 +44,15 @@ export default function VaultExplorer({ folderId = null }) {
   const [renameFolderTarget, setRenameFolderTarget] = useState(null);
   const [renameFileTarget, setRenameFileTarget]     = useState(null);
   const [deleteTarget, setDeleteTarget]             = useState(null);
+
+  const [inspection, setInspection] = useState(null);
+  const closeInspection = useCallback(() => {
+    setInspection(null);
+    if (inspectionTrigger.current?.isConnected) inspectionTrigger.current.focus();
+    else headingRef.current?.focus();
+  }, []);
+
+  const [selectionMode, setSelectionMode] = useState(false);
 
   // Multi-Selection State
   const [selectedFileIds, setSelectedFileIds]       = useState(new Set());
@@ -44,6 +62,10 @@ export default function VaultExplorer({ folderId = null }) {
 
   const { folders, breadcrumbs, loading: foldersLoading, error: foldersError, fetchFolders, createFolder, renameFolder, deleteFolder } = useFolders(folderId);
   const { files, loading: filesLoading, error: filesError, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState } = useFiles(folderId);
+
+  const inspectionScope = JSON.stringify([folderId, searchQuery, page, limit, sortBy, sortOrder]);
+  const inspectedItem = inspection?.scope === inspectionScope
+    ? (inspection.type === "folder" ? folders : files).find((item) => item.id === inspection.id) : null;
 
   useEffect(() => {
     const handleUploadEvent = () => {
@@ -114,7 +136,7 @@ export default function VaultExplorer({ folderId = null }) {
   // Keyboard ergonomics: Ctrl+A / Cmd+A to select all, Esc to deselect
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (document.querySelector('[role="dialog"][aria-modal="true"]') || document.activeElement?.isContentEditable) return;
+      if (e.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]') || document.activeElement?.isContentEditable) return;
       const activeTag = document.activeElement?.tagName?.toLowerCase();
       if (activeTag === "input" || activeTag === "textarea" || activeTag === "select") return;
 
@@ -128,13 +150,15 @@ export default function VaultExplorer({ folderId = null }) {
         if (selectedFileIds.size > 0 || selectedFolderIds.size > 0) {
           e.preventDefault();
           handleClearSelection();
+        } else {
+          closeInspection(); setSelectionMode(false);
         }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [files, folders, selectedFileIds, selectedFolderIds, handleClearSelection]);
+  }, [files, folders, selectedFileIds, selectedFolderIds, handleClearSelection, closeInspection]);
 
   // Native downloads avoid buffering files in application memory. Admission is sequential.
   const handleBatchDownload = async () => {
@@ -161,6 +185,7 @@ export default function VaultExplorer({ folderId = null }) {
       const totalCount = fileIdsArray.length + folderIdsArray.length;
       addToast(`Moved ${totalCount} item(s) to Trash`, "info");
       
+      restoreFocus.current = true;
       handleClearSelection();
       setIsBatchTrashOpen(false);
       window.dispatchEvent(new CustomEvent("vault:files-changed"));
@@ -225,6 +250,7 @@ export default function VaultExplorer({ folderId = null }) {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    restoreFocus.current = true;
 
     if (deleteTarget.type === "file") {
       try {
@@ -250,173 +276,84 @@ export default function VaultExplorer({ folderId = null }) {
   const handleShareUpdate = (updatedFile) => {
     setShareFile(updatedFile);
     updateFileInState(updatedFile);
+    setSharingRevision((value) => value + 1);
   };
 
-  const isLoading = foldersLoading || filesLoading;
-  const hasItems  = folders.length > 0 || files.length > 0;
+  useEffect(() => {
+    if (!restoreFocus.current || filesLoading || foldersLoading || deleteTarget || isBatchTrashOpen) return;
+    if (document.activeElement === document.body || !document.activeElement?.isConnected) headingRef.current?.focus();
+    restoreFocus.current = false;
+  }, [filesLoading, foldersLoading, files, folders, deleteTarget, isBatchTrashOpen]);
+
+  const hasSelection = selectedFileIds.size + selectedFolderIds.size > 0;
+  const inspect = (item, type) => { inspectionTrigger.current = document.activeElement; setInspection({ id: item.id, type, scope: inspectionScope }); };
+  const open = (item, type) => type === "folder" ? navigate(`/folder/${item.id}`) : setPreviewFile(item);
+  const changeView = (value) => { setViewMode(value); try { localStorage.setItem("vault:files-view", value); } catch { /* Optional preference. */ } };
+  const itemProps = (item, type) => ({
+    item, type, viewMode, isInspected: inspectedItem?.id === item.id && inspection?.type === type,
+    selected: (type === "folder" ? selectedFolderIds : selectedFileIds).has(item.id),
+    selectionMode: selectionMode || hasSelection,
+    onInspect: () => inspect(item, type), onOpen: () => open(item, type),
+    onToggle: () => (type === "folder" ? handleToggleSelectFolder : handleToggleSelectFile)(item.id),
+    onRename: () => type === "folder" ? setRenameFolderTarget(item) : setRenameFileTarget(item),
+    onTrash: () => setDeleteTarget({ type, item }),
+    onShare: type === "file" ? () => setShareFile(item) : undefined,
+    onPrivacy: type === "file" ? () => handleTogglePrivacy(item) : undefined,
+  });
 
   return (
-    <div className="space-y-6 fade-in select-none pb-20">
-      
-      {/* ── Header & Path ────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--theme-border)]">
-        <div>
-          {folderId ? <FolderBreadcrumb breadcrumbs={breadcrumbs} /> : <nav className="flex items-center gap-2 text-xs text-[var(--theme-text-muted)] mb-1">
-            <span className="text-[var(--theme-text)] font-semibold">
-              Root
-            </span>
-            <span className="text-[var(--theme-border)]">/</span>
-            <span className="text-[var(--theme-text)]">
-              {searchQuery ? `Search: "${searchQuery}"` : "My Vault"}
-            </span>
-          </nav>}
-          <h1 className={`text-2xl font-bold tracking-tight text-[var(--theme-text)] ${folderId ? "mt-2" : ""}`}>
-            {folderId ? breadcrumbs.at(-1)?.name || "Folder" : searchQuery ? `Query: "${searchQuery}"` : `Welcome, ${user?.username || "Vault User"}`}
-          </h1>
+    <section className="vd-design vd-explorer" aria-label="File workspace" data-motion-paused={!visible || undefined}>
+      <header className="vd-explorer-header">
+        <div className="vd-explorer-heading">
+          {folderId && <FolderBreadcrumb breadcrumbs={breadcrumbs} />}
+          <h1 className="vd-title" ref={headingRef} tabIndex={-1}>{searchQuery ? "Search results" : folderId ? breadcrumbs.at(-1)?.name || "Folder" : "My files"}</h1>
+          <p>{searchQuery ? `Results for “${searchQuery}”` : "A little order. More room to create."}</p>
         </div>
-
-        {/* Action Controls Deck */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* View Toggle */}
-          <div className="flex items-center p-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] shadow-sm">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg text-xs transition-all cursor-pointer ${
-                viewMode === "grid" ? "bg-[var(--theme-surface)] text-[var(--theme-text)] shadow-sm border border-[var(--theme-border)]" : "text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]"
-              }`}
-              title="Grid View"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.75" />
-                <rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.75" />
-                <rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.75" />
-                <rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.75" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={`p-1.5 rounded-lg text-xs transition-all cursor-pointer ${
-                viewMode === "list" ? "bg-[var(--theme-surface)] text-[var(--theme-text)] shadow-sm border border-[var(--theme-border)]" : "text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]"
-              }`}
-              title="List View"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                <path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </button>
+        <div className="vd-explorer-actions">
+          <Button icon="upload" disabled={!!folderId && (foldersLoading || !!foldersError)} onClick={() => setIsUploadOpen(true)}>Upload files</Button>
+          <Button variant="secondary" icon="folder" disabled={!!folderId && (foldersLoading || !!foldersError)} onClick={() => setIsFolderOpen(true)}>New folder</Button>
+          <label className="vd-workspace-sort"><span className="sr-only">Sort files</span><select aria-label="Sort files" value={`${sortBy}:${sortOrder}`} onChange={(event) => { const [by, order] = event.target.value.split(":"); setSortBy(by); setSortOrder(order); }}>
+            <option value="createdAt:desc">Newest uploads</option><option value="createdAt:asc">Oldest uploads</option><option value="name:asc">Name A–Z</option><option value="name:desc">Name Z–A</option><option value="size:desc">Largest first</option><option value="size:asc">Smallest first</option>
+          </select></label>
+          <div className="vd-view-switch" role="group" aria-label="File view">
+            <IconButton label="Grid view" icon="grid" aria-pressed={viewMode === "grid"} onClick={() => changeView("grid")} />
+            <IconButton label="List view" icon="list" aria-pressed={viewMode === "list"} onClick={() => changeView("list")} />
           </div>
-
-          {/* Server-Side Sort Control Dropdown */}
-          <FileSortDropdown
-            sortBy={sortBy}
-            sortOrder={sortOrder}
-            onChangeSort={(by, order) => {
-              setSortBy(by);
-              setSortOrder(order);
-            }}
-          />
-
-          {/* New folder button */}
-          <button
-            type="button"
-            onClick={() => setIsFolderOpen(true)}
-            className="px-3.5 py-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] text-xs font-semibold text-[var(--theme-text)] hover:border-white/20 transition-all flex items-center gap-2 cursor-pointer shadow-sm"
-          >
-            <svg className="w-4 h-4 text-[var(--theme-text-muted)]" viewBox="0 0 24 24" fill="none">
-              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <span>New Folder</span>
-          </button>
-
-          {/* Upload button */}
-          <button
-            type="button"
-            onClick={() => setIsUploadOpen(true)}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-[#0d0f12] bg-[var(--theme-accent)] hover:brightness-110 shadow-md transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-              <path d="M12 15V3m0 0l-4 4m4-4l4 4M2 17l.621 2.485A2 2 0 0 0 4.561 21h14.878a2 2 0 0 0 1.94-1.515L22 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>Upload File</span>
-          </button>
         </div>
-      </div>
+      </header>
 
-      {/* ── Main View State ──────────────────────────────────────────────── */}
-      <RequestError message={filesError || foldersError} onRetry={() => { fetchFiles(); fetchFolders(); }} />
-      {isLoading ? (
-        <FileSkeleton count={limit || 8} viewMode={viewMode} />
-      ) : hasItems ? (
-        <FileGrid
-          folders={folders}
-          files={files}
-          viewMode={viewMode}
-          selectedFileIds={selectedFileIds}
-          selectedFolderIds={selectedFolderIds}
-          isSelectionMode={selectedFileIds.size > 0 || selectedFolderIds.size > 0}
-          onToggleSelectFile={handleToggleSelectFile}
-          onToggleSelectFolder={handleToggleSelectFolder}
-          onTogglePrivacy={handleTogglePrivacy}
-          onOpenShare={(file) => setShareFile(file)}
-          onRenameFile={(file) => setRenameFileTarget(file)}
-          onDeleteFile={(id) => {
-            const target = files.find((f) => f.id === id);
-            setDeleteTarget({ type: "file", item: target });
-          }}
-          onRenameFolder={(folder) => setRenameFolderTarget(folder)}
-          onDeleteFolder={(folder) => setDeleteTarget({ type: "folder", item: folder })}
-          onPreviewFile={(file) => setPreviewFile(file)}
-        />
-      ) : filesError || foldersError ? null : (
-        <div className="min-h-[400px] rounded-2xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-panel)]/30 flex flex-col items-center justify-center p-8 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--theme-surface)] border border-[var(--theme-accent)]/30 shadow-[0_0_40px_rgba(197,160,89,0.15)] flex items-center justify-center mb-4">
-            <svg className="w-8 h-8 text-[var(--theme-accent)]" viewBox="0 0 24 24" fill="none">
-              {folderId ? <path d="M3 7h5l2 3h11v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" stroke="currentColor" strokeWidth="1.75" /> : <>
-              <rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" strokeWidth="1.75" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-              <circle cx="12" cy="16" r="1.5" fill="currentColor" />
-              </>}
-            </svg>
+      <section className="vd-folder-section" aria-label="Folders" aria-busy={foldersLoading}>
+        <div className="vd-section-heading"><h2>Folders <span>{folders.length}</span></h2>
+          <Button variant="quiet" size="sm" aria-pressed={selectionMode} onClick={() => { setSelectionMode(!selectionMode); handleClearSelection(); }}>{selectionMode ? "Done selecting" : "Select items"}</Button>
+        </div>
+        <RequestError message={foldersError} onRetry={() => fetchFolders()} />
+        {foldersLoading && folders.length === 0 ? <div className="vd-folder-grid" role="status" aria-label="Loading folders">{[0, 1, 2].map((i) => <div key={i} className="vd-workspace-shimmer vd-folder-placeholder" aria-hidden="true" />)}</div> : folders.length ? <div className="vd-folder-grid">{folders.map((folder) => <WorkspaceItem key={folder.id} {...itemProps(folder, "folder")} />)}</div> : !foldersError && <p className="vd-folder-empty">{searchQuery ? "No matching folders." : "Keep related files together. Create your first folder when you need it."}</p>}
+      </section>
+
+      <section className={`vd-surface vd-workbench ${inspectedItem ? "vd-workbench--inspecting" : ""}`} data-surface="charcoal" aria-label="Files and details">
+        <div className="vd-workbench-top"><h2>Files <span>{filesLoading ? "" : pagination.totalCount}</span></h2><p>{filesLoading ? "Updating files…" : "Select to inspect · Open to preview"}</p></div>
+        <div className="vd-workbench-body">
+          <div className="vd-workspace-files" aria-busy={filesLoading}>
+            <RequestError message={filesError} onRetry={() => fetchFiles()} />
+            {filesLoading && files.length === 0 ? <FileSkeleton count={6} viewMode={viewMode} /> : files.length ? <>
+              {viewMode === "list" && <div className="vd-file-columns" aria-hidden="true"><span>Name</span><span>Type</span><span>Size</span><span>Uploaded</span><span>Access</span><span /></div>}
+              <div className={`vd-file-collection vd-file-collection--${viewMode}`}>{files.map((file) => <WorkspaceItem key={file.id} {...itemProps(file, "file")} />)}</div>
+            </> : !filesError && <EmptyState title={folderId && foldersError ? "This folder isn’t available" : searchQuery ? "No files found" : "Make room for your next idea"} description={folderId && foldersError ? "Retry the folder request above, or return to My files." : searchQuery ? "Try a different name or clear your search." : "Upload your first file. Everything you add here will have a place."}>
+              <Button disabled={!!folderId && foldersLoading} icon={folderId && foldersError ? "folder" : searchQuery ? "close" : "upload"} onClick={() => folderId && foldersError ? navigate("/dashboard") : searchQuery ? setSearchQuery("") : setIsUploadOpen(true)}>{folderId && foldersError ? "Back to My files" : searchQuery ? "Clear search" : "Upload files"}</Button>
+            </EmptyState>}
+            {!filesLoading && !filesError && <PaginationControls page={page} limit={limit} totalCount={pagination.totalCount} totalPages={pagination.totalPages} onPageChange={setPage} onLimitChange={setLimit} />}
           </div>
-          <h3 className="text-lg font-bold text-[var(--theme-text)] mb-1">{folderId ? "This Folder is Empty" : "Your Vault is Empty"}</h3>
-          <p className="text-xs text-[var(--theme-text-muted)] max-w-sm mb-6 leading-relaxed">
-            {folderId ? "Upload a file or add a subfolder to get things started here." : "Upload a file or create a folder to get started."}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => setIsUploadOpen(true)}
-            className="px-5 py-2.5 rounded-xl text-xs font-semibold text-[#0d0f12] bg-[var(--theme-accent)] hover:brightness-110 transition-all shadow-md cursor-pointer"
-          >
-            {folderId ? "Upload File" : "Upload First File"}
-          </button>
+          {inspectedItem && <WorkspaceDetails key={`${inspection.type}:${inspectedItem.id}`} item={inspectedItem} type={inspection.type} sharingRevision={sharingRevision} folderName={searchQuery ? inspectedItem.folder?.name || "Search result" : breadcrumbs.at(-1)?.name || "My files"} onClose={closeInspection} onOpen={() => open(inspectedItem, inspection.type)} onShare={inspection.type === "file" ? () => setShareFile(inspectedItem) : undefined} />}
         </div>
-      )}
+      </section>
 
-      {/* Pagination Controls */}
-      <PaginationControls
-        page={page}
-        limit={limit}
-        totalCount={pagination.totalCount}
-        totalPages={pagination.totalPages}
-        onPageChange={setPage}
-        onLimitChange={setLimit}
-      />
-
-      {/* Floating Batch Action Bar */}
-      <BatchActionBar
-        selectedFilesCount={selectedFileIds.size}
-        selectedFoldersCount={selectedFolderIds.size}
-        totalSizeBytes={totalSelectedSize}
-        isAllSelected={isAllSelected}
-        onSelectAll={handleSelectAll}
-        onClearSelection={handleClearSelection}
-        onBatchDownload={handleBatchDownload}
-        onBatchTrash={() => setIsBatchTrashOpen(true)}
-        isProcessing={isBatchProcessing}
-      />
+      {hasSelection && <aside className="vd-workspace-batch" aria-label="Batch actions toolbar">
+        <span role="status">{selectedFileIds.size + selectedFolderIds.size} selected <small>{totalSelectedSize > 0 && ` · ${formatBytes(totalSelectedSize)}`}</small></span>
+        <Button variant="quiet" onClick={handleSelectAll} disabled={isBatchProcessing}>{isAllSelected ? "Deselect all" : "Select all"}</Button>
+        {selectedFileIds.size > 0 && <Button variant="secondary" icon="download" onClick={handleBatchDownload} loading={isBatchProcessing}>Download</Button>}
+        <Button variant="danger" icon="trash" onClick={() => setIsBatchTrashOpen(true)} disabled={isBatchProcessing}>Move to Trash</Button>
+        <IconButton label="Clear selection" icon="close" onClick={handleClearSelection} disabled={isBatchProcessing} />
+      </aside>}
 
       {/* Batch Delete Confirmation Modal */}
       <DeleteConfirmModal
@@ -483,6 +420,6 @@ export default function VaultExplorer({ folderId = null }) {
         file={previewFile}
       />
 
-    </div>
+    </section>
   );
 }

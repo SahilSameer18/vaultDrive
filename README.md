@@ -185,6 +185,22 @@ keyboard-friendly menus/dialogs, and reduced-motion support. The mixed appearanc
 pairs pearl surfaces with charcoal workspace surfaces; there is no theme switch.
 Loading and notification components provide concise status messages without a timed intro.
 
+The file workspace uses a light header and curved sidebar, pastel folders, and a
+charcoal file list/grid with a details panel. The sidebar can collapse on desktop;
+smaller screens use a labelled navigation drawer. List/grid preference is saved
+in the current browser.
+
+On desktop, click a file or folder to inspect it; double-click, press Enter, or
+choose Open to open it. On touch screens, tap to open and use the item menu for
+Details. Use Select items, a checkbox, Space, or a touch long-press for batch
+selection. Supported files open in the built-in preview; other formats offer a
+download. Deep folder paths keep earlier folders available in a breadcrumb menu.
+
+Page changes retain the workspace shell while content loads. Skeletons and
+preview placeholders follow the surrounding surface, with static alternatives
+for reduced motion and forced colors. Failed reads provide recovery instead of
+continuing to show a loading animation.
+
 For frontend development, run the client with `npm run dev` and open `/__design`
 to inspect the component gallery. It uses sample interactions without an API or
 account and is excluded from production builds. Existing screens retain their

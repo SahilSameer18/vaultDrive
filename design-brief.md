@@ -1,8 +1,8 @@
 # VaultDrive — complete redesign specification
 
-Planning revision 5 · December 3, 2026 · **Phase 1 foundations implemented; verification record below. Phases 2–5 are not started.**
+Planning revision 6 · December 4, 2026 · **Phase 1 foundations implemented; verification record below. Phase 2 implemented with brief checks; Phases 3–6 are not started.**
 
-This file defines what to build. [The implementation roadmap](docs/UI_IMPLEMENTATION_PLAN.md) defines the phases, dependencies and completion checks. The shared foundations are implemented; the dashboard and remaining page redesigns are not started. User-confirmed choices are distinguished from the detailed recommendations below; a recommendation is not a claim that the user approved it.
+This file defines what to build. [The implementation roadmap](docs/UI_IMPLEMENTATION_PLAN.md) defines the phases, dependencies and completion checks. The shared foundations are implemented; the dashboard/workspace implementation is delivered with brief checks; remaining phases have not started. User-confirmed choices are distinguished from the detailed recommendations below; a recommendation is not a claim that the user approved it.
 
 ## Reading order
 
@@ -16,7 +16,7 @@ This file defines what to build. [The implementation roadmap](docs/UI_IMPLEMENTA
 
 ## Planning checkpoint — December 3, 2026
 
-The user explicitly started Phase 1 only after reviewing the selected visual direction. Implement shared foundations and verify them; do not start Phase 2 or later without the next instruction. The rest of this document remains the governing plan.
+The user explicitly started Phase 1 only after reviewing the selected visual direction. Shared foundations are complete. The user has now explicitly started Phase2 only; do not start Phase3 or later without the next instruction. The rest of this document remains the governing plan.
 
 Confirmed by the user:
 
@@ -71,13 +71,14 @@ Each animation needs a purpose, trigger, start/settled/exit states, duration, ea
 
 1. Foundations: complete tokens for both light and charcoal surface contexts, typography, primitive components, surface-context styling and motion rules; reference component gallery for approval.
 2. Workspace: shell, desktop/mobile navigation, explorer/folders, file selection/details/preview and content states.
-3. Working flows: upload, sharing, activity, Trash, storage, profile and any explicitly accepted feature additions.
-4. Public experience: landing, authentication, public-share pages, legal and 404.
-5. Integrated verification: both light and charcoal surface contexts, responsive/zoom, keyboard, reduced motion, errors, real application journeys, performance and deployment compatibility; fix defects and update ordinary documentation.
+3. Features and uploads: owner favourites, useful filters, persistent upload coordinator and truthful progress.
+4. Management: sharing, Recent uploads, Trash, storage, profile/settings and existing notifications.
+5. Public experience: landing, authentication, public-share pages, legal and 404.
+6. Integrated verification: both light and charcoal surface contexts, responsive/zoom, keyboard, reduced motion, errors, real application journeys, performance and deployment compatibility; fix defects and update ordinary documentation.
 
-Each phase requires its own scoped functional/rendered checks and a user-facing completion review. Later phases also check the integrated surfaces affected by their changes. Do not write audit reports into README or repurpose the interview guide.
+The user updated verification on December4: Phases2–5 use brief build/lint/diff checks and small targeted behavior checks where needed. Full suites and functional/rendered review are deferred to Phase6. Each handoff states actual evidence and deferred checks; implementation progress is not a claim of visual or end-to-end verification. Do not write audit reports into README or repurpose the interview guide.
 
-Confirmed next: all three audiences; focused additions (favourites, useful filters, better details); favourites for owned files and folders; desktop one-click selection/details and double-click/Open preview; mobile tap preview, Details in overflow, long-press selection with a visible Select alternative. Remaining review: updated mixed-surface specification, proposed typography/logo, mobile/secondary-page application and phase roadmap. Implementation has not started.
+Confirmed next: all three audiences; focused additions (favourites, useful filters, better details); favourites for owned files and folders; desktop one-click selection/details and double-click/Open preview; mobile tap preview, Details in overflow, long-press selection with a visible Select alternative. Remaining review: updated mixed-surface specification, proposed typography/logo, mobile/secondary-page application and phase roadmap. Phase 1 foundations are complete; Phase2 is implemented with brief checks and Phases3–6 have not started.
 
 ## Accepted direction
 
@@ -537,13 +538,18 @@ Performance limits: animate primarily transform/opacity; no huge backdrop blur, 
 
 1. Foundations: light/charcoal surface-context and typography specimens, all primitive states, fixed mixed-surface rendering and first-paint check; lint/build and keyboard/contrast review. Stop for user review of actual specimens before expanding the system.
 2. Workspace: shell, list/grid/folders, details and preview, desktop/mobile selection/navigation, both light and charcoal surface contexts; test stale responses, focus restoration, narrow widths and preview failures. Existing backend content/access protections stay intact.
-3. Working flows and additions: upload/share/Trash/storage/profile, favourites schema/API/private authorization and filter queries/counts before pagination. Test cross-user access rejection, favourite persistence/restore/purge, filter boundaries and scope, upload confirmation failures, partial batch failures and revocation. Include migrations and rollout notes for accepted schema changes.
-4. Public experience: landing, auth, public share, legal/404, both light and charcoal surface contexts, full page images and interaction playback. Verify real auth flows with substitutes locally; separate live Google/provider checks.
-5. Integration: complete representative journeys, all page states, responsive/zoom/touch/keyboard/reduced motion, font failure and request errors. Run relevant client/server tests, lint, Prisma checks when schema changes, builds and browser checks. Record actual results and remaining live deployment limitations. Update README with ordinary product/setup instructions, not issue logs. Do not rewrite the interview guide without a request; flag any new-feature explanation needed there.
+3. Features and uploads: favourites schema/API/private authorization and filter queries/counts before pagination, plus one persistent upload coordinator. Test cross-user rejection, favourite persistence/restore/purge, filter boundaries, migration in isolation, navigation, cancellation, partial failures and uncertain confirmation. Document required rollout steps.
+4. Management: sharing, Recent uploads, Trash, storage, account settings and notifications. Test owner/recipient/public permissions and revocation, partial batches, cleanup/quota states, profile/password boundaries and sign-out with active uploads. Verify each page's loading/retry and responsive states.
+5. Public experience: landing, auth, public share, legal/404, both light and charcoal surface contexts, full page images and interaction playback. Verify real auth flows with substitutes locally; separate live Google/provider checks.
+6. Integration: complete representative journeys, all page states, responsive/zoom/touch/keyboard/reduced motion, font failure and request errors. Run relevant client/server tests, lint, Prisma checks when schema changes, builds and browser checks. Audit every loader/shimmer/progress path under slow/failing requests and fix remaining defects. Record actual results and remaining live deployment limitations. Update README with ordinary product/setup instructions, not issue logs. Preserve the interview guide unless separately requested.
 
 No phase starts from this draft alone. Final page/component/motion and feature choices must be approved, then each phase must be explicitly started. No commits, pushes or deployments without their own authorization.
 
 ## Implementation contract
+
+### Loading and shimmer are required redesign work
+
+Redesign the app/session loading screen, route fallbacks, skeleton/shimmer layouts, file/media previews, busy controls and real operation progress throughout the website. Phase1 supplies the shared primitives; Phases2–5 integrate and refine them on their pages, and Phase6 audits them together. The [loading contract and phase ownership](docs/UI_IMPLEMENTATION_PLAN.md#loading-shimmer-and-progress--required-redesign-scope) defines exact behavior and verification. Preserve pearl/charcoal regions, reserve final layout geometry, keep usable content during same-scope refresh, stop animations on success/error/unmount/hidden document, provide static reduced-motion/forced-color states and accessible concise status announcements. No artificial waits, fake progress, endless error shimmer or full-screen loader on every navigation.
 
 ### Motion precision and component state matrix
 
@@ -666,3 +672,11 @@ See [Phase 1 verification](docs/design/PHASE_1_VERIFICATION.md) and [desktop spe
 The user accepted this visual before starting Phase 1. It is a design reference; its actual sidebar implementation belongs to Phase 2.
 
 ![Approved expanded and collapsed curved sidebar preview](docs/design/references/sidebar-approved-expanded-collapsed.png)
+
+## Phase 2 implementation record — December 4, 2026
+
+Implemented the fixed pearl/light shell, 232px labelled sidebar /72px rail and mobile drawer, search/profile/notification entry points, pastel folder strip, charcoal file list/grid with details, persisted view preference, separate inspection/batch selection, desktop/touch opening behavior, deep breadcrumb overflow, full preview and create/rename/Trash confirmation visuals. Actual server data and existing endpoints remain authoritative; no new API/schema or dependencies were introduced.
+
+Local route loading preserves the shell. File and preview skeletons use surface tokens and reduced-motion/forced-color fallbacks; document-hidden shimmer pauses. Preview text remains bounded, reads cancel on close, media errors offer retry/download, and PDFs validate the content ticket before embedding. Existing upload/share dialogs and management/public pages keep their working flows for redesign in their owning later phases.
+
+The user requested brief verification for intermediate phases. Build, focused lint/diff review and small interaction/format-routing checks are recorded in [the Phase2 handoff](docs/design/PHASE_2_IMPLEMENTATION.md). No browser, full regression, live-provider or database verification is claimed. Phase6 owns the deferred integration review; Phase3 has not started.
