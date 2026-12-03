@@ -1,72 +1,68 @@
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Icon from "./Icon";
+import { IconButton } from "./foundations";
 
 const ToastContext = createContext(null);
 
+function ToastItem({ toast, dismiss }) {
+  const reduced = useReducedMotion();
+  const clock = useRef({ remaining: toast.duration, start: 0, timer: null });
+  const pause = () => {
+    clearTimeout(clock.current.timer);
+    if (clock.current.start) clock.current.remaining = Math.max(0, clock.current.remaining - (performance.now() - clock.current.start));
+    clock.current.start = 0;
+  };
+  const resume = useCallback(() => {
+    if (!toast.duration || clock.current.start) return;
+    clock.current.start = performance.now();
+    clock.current.timer = setTimeout(() => dismiss(toast.id), clock.current.remaining);
+  }, [dismiss, toast.duration, toast.id]);
+  useEffect(() => {
+    const timerState = clock.current;
+    resume();
+    return () => {
+      clearTimeout(timerState.timer);
+      if (timerState.start) timerState.remaining = Math.max(0, timerState.remaining - (performance.now() - timerState.start));
+      timerState.start = 0;
+    };
+  }, [resume]);
+  const tone = toast.type === "error" ? "danger" : toast.type === "success" ? "success" : toast.type === "warning" ? "warning" : "info";
+  return <motion.div layout={!reduced} className={`vd-toast vd-toast--${tone}`} initial={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : 4 }} transition={{ duration: reduced ? 0 : .18 }} onPointerEnter={pause} onPointerLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) resume(); }} onFocus={pause} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) resume(); }}>
+    <Icon name={toast.type === "success" ? "check" : toast.type === "error" ? "warning" : "info"} size={20} />
+    <p role={toast.type === "error" ? "alert" : "status"} aria-atomic="true">{toast.message}</p>
+    <IconButton label="Dismiss notification" icon="close" onClick={() => dismiss(toast.id)} />
+  </motion.div>;
+}
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
-
-  const addToast = useCallback((message, type = "info", duration = 3500) => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, message, type }]);
-
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, duration);
+  const [modalOpen, setModalOpen] = useState(false);
+  const nextId = useRef(0);
+  // Defer global announcements while a modal has isolated its background.
+  useEffect(() => {
+    const update = () => setModalOpen(Boolean(document.querySelector('[role="dialog"][aria-modal="true"]')));
+    const observer = new window.MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role", "aria-modal"] });
+    update();
+    return () => observer.disconnect();
   }, []);
-
-  const removeToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  const addToast = useCallback((message, type = "info", duration) => {
+    const id = ++nextId.current;
+    const lifetime = duration ?? (type === "error" ? 0 : type === "success" ? 4000 : 5000);
+    setToasts((prev) => prev.some((item) => item.message === message && item.type === type) ? prev : [...prev, { id, message, type, duration: lifetime }]);
+    return id;
   }, []);
-
-  return (
-    <ToastContext.Provider value={{ addToast, removeToast }}>
-      {children}
-      
-      {/* Toast Notification Container */}
-      <div className="fixed bottom-5 right-5 z-[999999] flex flex-col gap-2.5 pointer-events-none max-w-sm w-full px-4 select-none">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role={toast.type === "error" ? "alert" : "status"}
-            aria-atomic="true"
-            className={`pointer-events-auto p-3.5 rounded-xl border shadow-2xl backdrop-blur-xl flex items-center justify-between gap-3 text-xs font-mono animate-scale-up apple-mono glass-vibrancy ${
-              toast.type === "error"
-                ? "bg-[var(--theme-panel)]/95 border-rose-500/40 text-rose-300 shadow-[0_8px_30px_rgba(244,63,94,0.15)]"
-                : toast.type === "success"
-                ? "bg-[var(--theme-panel)]/95 border-emerald-500/40 text-emerald-300 shadow-[0_8px_30px_rgba(16,185,129,0.15)]"
-                : "bg-[var(--theme-panel)]/95 border-[var(--theme-accent)]/40 text-[var(--theme-text)] shadow-[0_8px_30px_rgba(197,160,89,0.15)]"
-            }`}
-          >
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 mt-1 ${
-                  toast.type === "error"
-                    ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]"
-                    : toast.type === "success"
-                    ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-                    : "bg-[var(--theme-accent)] shadow-[0_0_8px_rgba(197,160,89,0.8)]"
-                }`}
-              />
-              <span className="break-words leading-relaxed flex-1">{toast.message}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => removeToast(toast.id)}
-              className="text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] p-1 cursor-pointer transition-colors touch-target-44"
-              title="Dismiss Notification"
-            >
-              ✕
-            </button>
-          </div>
-        ))}
-      </div>
-    </ToastContext.Provider>
-  );
+  const removeToast = useCallback((id) => setToasts((prev) => prev.filter((item) => item.id !== id)), []);
+  return <ToastContext.Provider value={{ addToast, removeToast }}>
+    {children}
+    {!modalOpen && <div className="vd-design vd-toasts" role="region" aria-label="Notifications"><AnimatePresence>{toasts.slice(0, 3).map((toast) => <ToastItem key={toast.id} toast={toast} dismiss={removeToast} />)}</AnimatePresence></div>}
+  </ToastContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useToast() {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error("useToast must be used within ToastProvider");
-  return ctx;
+  const context = useContext(ToastContext);
+  if (!context) throw new Error("useToast must be used within ToastProvider");
+  return context;
 }

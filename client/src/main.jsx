@@ -5,11 +5,19 @@ import './index.css'
 import App from './App.jsx'
 import { ToastProvider } from './components/ui/Toast.jsx'
 import { SearchProvider } from './context/SearchContext.jsx'
+import { MotionConfig } from 'motion/react'
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || ""
 
-createRoot(document.getElementById('root')).render(
+const root = createRoot(document.getElementById('root'))
+// This import is removed entirely from production builds.
+if (import.meta.env.DEV && window.location.pathname === '/__design') {
+  import('./dev/FoundationGallery.jsx').then(({ default: Gallery }) => {
+    root.render(<StrictMode><MotionConfig reducedMotion="user"><ToastProvider><Gallery /></ToastProvider></MotionConfig></StrictMode>)
+  })
+} else root.render(
   <StrictMode>
+    <MotionConfig reducedMotion="user">
     <GoogleOAuthProvider clientId={googleClientId}>
       <SearchProvider>
         <ToastProvider>
@@ -17,5 +25,6 @@ createRoot(document.getElementById('root')).render(
         </ToastProvider>
       </SearchProvider>
     </GoogleOAuthProvider>
+    </MotionConfig>
   </StrictMode>,
 )

@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '.vercel', 'playwright-report', 'test-results']),
+  globalIgnores(['dist', '.vercel', 'playwright-report', 'test-results', 'test-results-foundations']),
   { files: ["scripts/**/*.js", "test/**/*.js", "e2e/**/*.js", "playwright.config.js"], languageOptions: { globals: globals.node } },
   {
     files: ['**/*.{js,jsx}'],

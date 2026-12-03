@@ -1,7 +1,8 @@
+import { Button } from "./foundations";
 export default function RequestError({ message, onRetry }) {
   if (!message) return null;
-  return <div role="alert" className="my-4 rounded-xl border border-rose-500/30 bg-[var(--theme-panel)] p-4 text-sm text-[var(--theme-text)]">
+  return <div role="alert" className="vd-design vd-feedback vd-feedback--error">
     <p>{message}</p>
-    <button type="button" onClick={onRetry} className="mt-3 min-h-11 rounded-lg border border-[var(--theme-border)] px-4 font-semibold">Try again</button>
+    {onRetry && <Button variant="secondary" onClick={onRetry}>Try again</Button>}
   </div>;
 }

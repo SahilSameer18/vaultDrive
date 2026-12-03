@@ -8,7 +8,7 @@ export default function App() {
     <BrowserRouter>
       <ScrollToTop />
       <AuthProvider>
-        <AppRoutes />
+        <div className="legacy-ui"><AppRoutes /></div>
       </AuthProvider>
     </BrowserRouter>
   );

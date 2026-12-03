@@ -178,12 +178,18 @@ flowchart TD
 - **High-Performance SQL Aggregation**: Dedicated `GET /api/v1/files/storage-stats` calculates quota and category breakdown directly inside PostgreSQL via raw SQL `GROUP BY` aggregations, replacing in-memory file loops.
 - **Smooth Skeleton Loader**: Tailored `<StorageSkeleton />` matching page geometry to eliminate layout shifts on initial data load.
 
-### 🛡️ Unified Golden Vault Loading System
-- **Orbital Vault Mechanism**: Full-screen animation featuring rotating orbital rings, 3D glassmorphic emblem, and status beams.
-- **Universal Loading Consistency**: Standardized with custom contextual messages across:
-  - **App Boot / Route Authorization** (*"Verifying vault access..."*)
-  - **Session Logout** (*"Locking your vault…"*)
-  - **Public File Decryption** (*"Decrypting shared vault file…"*)
+### Interface foundations
+
+Shared controls use self-hosted Manrope, pill-shaped buttons, readable validation,
+keyboard-friendly menus/dialogs, and reduced-motion support. The mixed appearance
+pairs pearl surfaces with charcoal workspace surfaces; there is no theme switch.
+Loading and notification components provide concise status messages without a timed intro.
+
+For frontend development, run the client with `npm run dev` and open `/__design`
+to inspect the component gallery. It uses sample interactions without an API or
+account and is excluded from production builds. Existing screens retain their
+compatibility styles until their redesign is applied. Font files and their SIL
+OFL licence are included in `client/public/fonts/`.
 
 ### 📜 Landing Page & Policy Pages
 - **Decoupled Architecture**: Landing page modularized into 6 focused subcomponents (`LandingNavbar`, `HeroSection`, `CoreBenefits`, `ComparisonMatrix`, `FaqSection`, `LandingFooter`).

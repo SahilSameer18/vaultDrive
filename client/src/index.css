@@ -1,7 +1,28 @@
 @import "tailwindcss";
+@import "./styles/foundations.css";
 
 /* ─── Dynamic Design Tokens (Theme-Switchable & Future-Proof) ───────────────── */
-:root {
+/* Root defaults also cover old dialogs portalled outside the route wrapper. */
+:root, .legacy-ui {
+  color-scheme: dark;
+  /* Recompute legacy Tailwind aliases locally while routes migrate. */
+  --color-vault-bg: var(--theme-bg);
+  --color-vault-surface: var(--theme-surface);
+  --color-vault-panel: var(--theme-panel);
+  --color-vault-border: var(--theme-border);
+  --color-vault-accent: var(--theme-accent);
+  --color-vault-accent-hover: var(--theme-accent-hover);
+  --color-vault-accent-light: var(--theme-accent-light);
+  --color-vault-text: var(--theme-text);
+  --color-vault-muted: var(--theme-text-muted);
+  --color-vault-success: var(--theme-success);
+  --color-vault-danger: var(--theme-danger);
+  --color-vault-sky: var(--theme-sky);
+  --color-vault-landing-bg: var(--theme-landing-bg);
+  --color-vault-section-alt: var(--theme-section-alt);
+  --color-vault-footer-bg: var(--theme-footer-bg);
+  --color-vault-faq-card: var(--theme-faq-card);
+  --color-vault-muted-light: var(--theme-text-muted);
   /* Surface & Base (Dark Obsidian Luxury Vault) */
   --theme-bg: #090A0D;
   --theme-surface: #111318;
@@ -50,7 +71,7 @@
 }
 
 /* ─── Light Mode Theme Definition (Ready for instant toggle in future) ──────── */
-[data-theme="light"], .light {
+.legacy-ui[data-legacy-light] {
   --theme-bg: #F8F9FB;
   --theme-surface: #FFFFFF;
   --theme-panel: #F1F3F6;
@@ -108,8 +129,8 @@
   --color-vault-faq-card: var(--theme-faq-card);
   --color-vault-muted-light: var(--theme-text-muted);
 
-  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
-  --font-mono: "Geist Mono", "JetBrains Mono", monospace;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
 /* ─── Base Reset & Globals ──────────────────────────────────────────────────── */

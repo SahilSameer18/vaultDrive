@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "build:vercel": "vite build && node scripts/build-vercel.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:foundations": "playwright test --config playwright.foundations.config.js"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
