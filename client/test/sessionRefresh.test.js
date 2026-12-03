@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import axios, { AxiosError } from "axios";
 import { installSessionRefresh } from "../src/api/sessionRefresh.js";
 
-function setup({ failure, alreadyRefreshed = false, conflict = false, wrongPassword = true } = {}) {
+function setup({ failure, alreadyRefreshed = false, conflict = false, persistentConflict = false, conflictAlreadyRotated = false, wrongPassword = true } = {}) {
   let signedIn = alreadyRefreshed, refreshed = 0, expired = 0, exclusive = 0;
   const api = axios.create({ adapter: async (config) => {
     const success = () => ({ config, status: 200, statusText: "OK", data: { success: true }, headers: {} });
@@ -13,7 +13,8 @@ function setup({ failure, alreadyRefreshed = false, conflict = false, wrongPassw
       refreshed++;
       if (failure === "network") throw new AxiosError("Network unavailable", "ERR_NETWORK", config);
       if (failure === "unauthorized") return reject(401);
-      if (conflict && refreshed === 1) return reject(409);
+      if (persistentConflict) return reject(409);
+      if (conflict && refreshed === 1) { if (conflictAlreadyRotated) signedIn = true; return reject(409); }
       signedIn = true; return success();
     }
     if (config.url === "/auth/change-password") return !wrongPassword && signedIn ? success() : reject(401);
@@ -58,4 +59,18 @@ test("a competing refresh conflict is retried once with the latest cookie", asyn
   const { api, counts } = setup({ conflict: true });
   assert.equal((await api.get("/files")).status, 200);
   assert.equal(counts().refreshed, 2); assert.equal(counts().expired, 0);
+});
+
+
+test("a conflict with an already-rotated access cookie does not rotate again", async () => {
+  const { api, counts } = setup({ conflict: true, conflictAlreadyRotated: true });
+  assert.equal((await api.get("/files")).status, 200);
+  assert.equal(counts().refreshed, 1); assert.equal(counts().expired, 0);
+});
+
+test("persistent conflict stops after one retry and clears local auth once", async () => {
+  const { api, counts } = setup({ persistentConflict: true });
+  const results = await Promise.allSettled([api.get("/files"), api.get("/folders")]);
+  assert.ok(results.every((result) => result.status === "rejected" && result.reason.response.status === 409));
+  assert.deepEqual(counts(), { refreshed: 2, expired: 1, exclusive: 1 });
 });

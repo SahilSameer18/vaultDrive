@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { authApi } from "../api/auth.api";
 
 const AuthContext = createContext(null);
@@ -6,53 +6,44 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null);
   const [isLoading, setIsLoading] = useState(true); // true until /me resolves
+  const bootstrap = useRef(null);
+  const version = useRef(0);
+  const mounted = useRef(false);
   useEffect(() => {
-    const expire = () => setUser(null);
+    mounted.current = true;
+    const expire = () => { version.current++; setUser(null); setIsLoading(false); };
     window.addEventListener("vault:session-expired", expire);
-    return () => window.removeEventListener("vault:session-expired", expire);
+    return () => { mounted.current = false; window.removeEventListener("vault:session-expired", expire); };
   }, []);
 
-  // ─── Auto session restore on mount ────────────────────────────────────────
+  // StrictMode reattaches effects; share the read and only let its current
+  // subscriber publish. Explicit sign-in/sign-out always supersedes bootstrap.
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await authApi.getMe();
-        // Backend returns: new ApiResponse(200, { user: req.user }, "...")
-        // res.data.data is { user: { id, email, username } }
-        setUser(res.data.data.user);
-      } catch {
-        setUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    })();
+    let active = true;
+    const currentVersion = version.current;
+    bootstrap.current ||= authApi.getMe();
+    bootstrap.current.then(
+      (res) => { if (active && version.current === currentVersion) setUser(res.data.data.user); },
+      () => { if (active && version.current === currentVersion) setUser(null); },
+    ).finally(() => { if (active && version.current === currentVersion) setIsLoading(false); });
+    return () => { active = false; };
   }, []);
 
-  // ─── Actions ──────────────────────────────────────────────────────────────
-  const register = async (data) => {
-    const res = await authApi.register(data);
-    setUser(res.data.data.user);
+  const authenticate = async (request) => {
+    const currentVersion = ++version.current;
+    setIsLoading(false);
+    const res = await request();
+    if (mounted.current && version.current === currentVersion) setUser(res.data.data.user);
     return res.data;
   };
-
-  const login = async (data) => {
-    const res = await authApi.login(data);
-    setUser(res.data.data.user);
-    return res.data;
-  };
-
-  const googleLogin = async (idToken) => {
-    const res = await authApi.googleLogin(idToken);
-    setUser(res.data.data.user);
-    return res.data;
-  };
-
+  const register = (data) => authenticate(() => authApi.register(data));
+  const login = (data) => authenticate(() => authApi.login(data));
+  const googleLogin = (idToken) => authenticate(() => authApi.googleLogin(idToken));
   const logout = async () => {
-    try {
-      await authApi.logout();
-    } finally {
-      setUser(null);
-    }
+    const currentVersion = ++version.current;
+    setIsLoading(false);
+    try { await authApi.logout(); }
+    finally { if (mounted.current && version.current === currentVersion) setUser(null); }
   };
 
   // Patch user state in-place after profile/password updates (no re-fetch needed)

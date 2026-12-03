@@ -1,7 +1,7 @@
 import FolderBreadcrumb from "../folder/FolderBreadcrumb";
 import RequestError from "../../components/ui/RequestError";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, IconButton } from "../ui/foundations";
 import { EmptyState } from "../ui/feedback";
 import WorkspaceItem from "./WorkspaceItem";
@@ -30,7 +30,9 @@ import DeleteConfirmModal from "../../components/ui/DeleteConfirmModal";
 import PaginationControls from "../../components/ui/PaginationControls";
 
 export default function VaultExplorer({ folderId = null, favourite = false }) {
-  const [filterSelection, setFilterSelection] = useState({ ...EMPTY_FILE_FILTERS });
+  const [searchParams] = useSearchParams();
+  const allFolders = !folderId && !favourite && searchParams.get("view") === "large";
+  const [filterSelection, setFilterSelection] = useState(() => ({ ...EMPTY_FILE_FILTERS, size: allFolders ? "large" : "" }));
   const filters = useMemo(() => fileFilterQuery(filterSelection), [filterSelection]);
   const hasFilters = Object.values(filterSelection).some(Boolean);
   const favouriteRequests = useRef(new Set());
@@ -69,7 +71,7 @@ export default function VaultExplorer({ folderId = null, favourite = false }) {
   const [isBatchProcessing, setIsBatchProcessing]   = useState(false);
 
   const { folders, breadcrumbs, loading: foldersLoading, error: foldersError, fetchFolders, createFolder, renameFolder, deleteFolder, updateFolderInState, removeFolderFromState, pagination: folderPagination, page: folderPage, setPage: setFolderPage } = useFolders(folderId, { favourite });
-  const { files, loading: filesLoading, error: filesError, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState, removeFileFromState } = useFiles(folderId, { favourite, filters });
+  const { files, loading: filesLoading, error: filesError, sortBy, sortOrder, page, limit, pagination, setSortBy, setSortOrder, setPage, setLimit, fetchFiles, togglePrivacy, deleteFile, renameFile, updateFileInState, removeFileFromState } = useFiles(folderId, { favourite, filters, allFolders, initialSortBy: allFolders ? "size" : "createdAt" });
 
   const inspectionScope = JSON.stringify([folderId, searchQuery, page, limit, sortBy, sortOrder, favourite, filters, folderPage]);
   const inspectedItem = inspection?.scope === inspectionScope
@@ -354,6 +356,7 @@ export default function VaultExplorer({ folderId = null, favourite = false }) {
       </header>
 
       <FileFilters value={filterSelection} onChange={setFilterSelection} />
+      {allFolders && <p className="vd-muted text-sm">Showing files across all folders in your vault.</p>}
 
       <section className="vd-folder-section" aria-label="Folders" aria-busy={foldersLoading}>
         <div className="vd-section-heading"><h2>Folders <span>{foldersLoading ? "" : favourite ? folderPagination.totalCount : folders.length}</span></h2>
@@ -378,7 +381,7 @@ export default function VaultExplorer({ folderId = null, favourite = false }) {
             </EmptyState>}
             {!filesLoading && !filesError && <PaginationControls page={page} limit={limit} totalCount={pagination.totalCount} totalPages={pagination.totalPages} onPageChange={setPage} onLimitChange={setLimit} />}
           </div>
-          {inspectedItem && <WorkspaceDetails key={`${inspection.type}:${inspectedItem.id}`} item={inspectedItem} type={inspection.type} sharingRevision={sharingRevision} folderName={searchQuery || favourite ? inspectedItem.folder?.name || (inspectedItem.folderId ? "Folder" : "My files") : breadcrumbs.at(-1)?.name || "My files"} onClose={closeInspection} onOpen={() => open(inspectedItem, inspection.type)} onShare={inspection.type === "file" ? () => setShareFile(inspectedItem) : undefined} />}
+          {inspectedItem && <WorkspaceDetails key={`${inspection.type}:${inspectedItem.id}`} item={inspectedItem} type={inspection.type} sharingRevision={sharingRevision} folderName={searchQuery || favourite || allFolders ? inspectedItem.folder?.name || (inspectedItem.folderId ? "Folder" : "My files") : breadcrumbs.at(-1)?.name || "My files"} onClose={closeInspection} onOpen={() => open(inspectedItem, inspection.type)} onShare={inspection.type === "file" ? () => setShareFile(inspectedItem) : undefined} />}
         </div>
       </section>
 

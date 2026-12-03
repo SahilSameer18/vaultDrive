@@ -15,16 +15,20 @@ const assets = new Map();
 mock.module(new URL("../../src/utils/cloudinary.upload.js", import.meta.url).href, { namedExports: {
   generateUploadSignature: (userId, id, filename, mimeType, purpose) => ({ signature: "fixture-signature", timestamp: 1, apiKey: "fixture", cloudName: "fixture", folder: `${purpose === "avatar" ? "vaultAvatars" : "vaultDrive"}/${userId}`, publicId: `${id}-${filename}`, deliveryType: purpose === "avatar" ? "upload" : "authenticated", overwrite: false }),
   getCloudinaryResource: async (publicId) => { const asset = assets.get(publicId); if (!asset) throw new Error("Test asset is missing"); return asset.metadata; },
-  deleteFromCloudinary: async (publicId) => { assets.delete(publicId); },
+  deleteFromCloudinary: async (publicId) => {
+    const asset = assets.get(publicId);
+    if (asset?.failDeleteOnce) { asset.failDeleteOnce = false; throw new Error("Fixture storage cleanup interrupted"); }
+    assets.delete(publicId);
+  },
   storageDeliveryUrl: (file) => `http://localhost:3001/__fixture/content/${encodeURIComponent(file.publicId)}`,
 } });
 const { default: app } = await import("../../src/app.js");
 app.post("/__fixture/assets", (req, res) => {
-  const { publicId, content, resourceType = "raw" } = req.body;
+  const { publicId, content, resourceType = "raw", deliveryType = "authenticated", format, encoding, failDeleteOnce = false } = req.body;
   if (typeof publicId !== "string" || typeof content !== "string" || content.length > 100000) return res.sendStatus(400);
-  const bytes = Buffer.from(content);
-  const metadata = { public_id: publicId, bytes: bytes.length, resource_type: resourceType, type: "authenticated", secure_url: "https://res.cloudinary.com/fixture/test.txt" };
-  assets.set(publicId, { bytes, metadata }); res.json(metadata);
+  const bytes = Buffer.from(content, encoding === "base64" ? "base64" : "utf8");
+  const metadata = { public_id: publicId, bytes: bytes.length, resource_type: resourceType, type: deliveryType, ...(format ? { format } : {}), secure_url: "https://res.cloudinary.com/fixture/test.txt" };
+  assets.set(publicId, { bytes, metadata, failDeleteOnce }); res.json(metadata);
 });
 app.get("/__fixture/content/:publicId", (req, res) => {
   const asset = assets.get(req.params.publicId); if (!asset) return res.sendStatus(404);
@@ -45,7 +49,7 @@ const frontend = http.createServer(async (req, res) => {
     let bytes, extension = extname(candidate);
     try { bytes = await readFile(candidate); }
     catch { if (path.startsWith("/assets/")) { res.writeHead(404); res.end(); return; } bytes = await readFile(resolve(staticRoot, "index.html")); extension = ".html"; }
-    const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
+    const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".woff2": "font/woff2" };
     res.writeHead(200, { ...headers, "Content-Type": types[extension] || "application/octet-stream" }); res.end(bytes);
   } catch { res.writeHead(500); res.end(); }
 }).listen(4173, "localhost");

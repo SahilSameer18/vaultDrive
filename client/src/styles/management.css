@@ -1,0 +1,11 @@
+.vd-management-page { display: grid; gap: 24px; min-width: 0; padding: 4px 0 100px; }
+.vd-management-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.vd-management-header h1 { font-size: clamp(26px, 2.5vw, 34px); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; margin: 0; }
+.vd-management-header p { color: var(--vd-muted); font-size: 14px; margin: 8px 0 0; max-width: 65ch; }
+.vd-management-card { padding: 24px; background: var(--vd-surface); border: 1px solid var(--vd-border); border-radius: 20px; min-width: 0; }
+.vd-management-card h2 { font-size: 18px; line-height: 26px; letter-spacing: -.02em; font-weight: 700; }
+.vd-management-workbench { padding: 20px; border-radius: 24px; min-width: 0; --theme-bg: var(--vd-surface); --theme-surface: var(--vd-surface); --theme-panel: var(--vd-soft); --theme-text: var(--vd-text); --theme-text-muted: var(--vd-muted); --theme-border: var(--vd-border); --theme-accent: var(--vd-accent); }
+.vd-management-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vd-management-page :is(h1,h2,h3,p) { overflow-wrap: anywhere; }
+.vd-management-page input, .vd-management-page select { max-width: 100%; }
+@media (max-width: 600px) { .vd-management-page { gap: 20px; } .vd-management-card, .vd-management-workbench { padding: 16px; border-radius: 18px; } }

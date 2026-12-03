@@ -1,327 +1,326 @@
-import RequestError from "../ui/RequestError";
-import { useLatestRequest } from "../../hooks/useLatestRequest";
-import { useDialog } from "../../hooks/useDialog";
-import { useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { filesApi } from "../../api/files.api";
+import { useLatestRequest } from "../../hooks/useLatestRequest";
+import { Dialog, Tabs } from "../ui/overlays";
+import { Badge, Button, IconButton, TextField } from "../ui/foundations";
+import { Skeleton } from "../ui/feedback";
+import RequestError from "../ui/RequestError";
+import Icon from "../ui/Icon";
+import { formatBytes } from "../../utils/formatters";
+import "../../styles/sharing.css";
 
-export default function ShareModal({ isOpen, onClose, file, onShareUpdate }) {
-  const [activeTab, setActiveTab]               = useState("link"); // "link" | "user"
-  const [shareToken, setShareToken]             = useState(file?.shareToken || null);
-  const [targetIdentifier, setTargetIdentifier] = useState("");
-  const [sharedUsers, setSharedUsers]           = useState([]);
-  const { run, cancel, loading: loadingUsers, error: usersError } = useLatestRequest();
-  const [loading, setLoading]                   = useState(false);
-  const [error, setError]                       = useState("");
-  const [success, setSuccess]                   = useState("");
+export default function ShareModal({ isOpen, file, ...props }) {
+  return isOpen && file ? (
+    <ShareFile key={file.id} file={file} {...props} />
+  ) : null;
+}
 
-  const fetchSharedUsers = useCallback(() => {
-    if (!file?.id) return;
-    return run((signal) => filesApi.getSharedUsers(file.id, { signal }), (res) => setSharedUsers(res.data.data.sharedUsers || []));
-  }, [file, run]);
-
+function ShareFile({ file, onClose, onShareUpdate }) {
+  const [token, setToken] = useState(file.shareToken || null);
+  const [identifier, setIdentifier] = useState("");
+  const [people, setPeople] = useState([]);
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const mounted = useRef(false),
+    locked = useRef(false);
+  const { run, cancel, loading, error: peopleError } = useLatestRequest();
+  const loadPeople = useCallback(
+    () =>
+      run(
+        (signal) => filesApi.getSharedUsers(file.id, { signal }),
+        (response) => setPeople(response.data.data.sharedUsers || []),
+      ),
+    [file.id, run],
+  );
   useEffect(() => {
-    if (file) {
-      setShareToken(file.shareToken || null);
-      setSharedUsers([]);
-      setError("");
-      setSuccess("");
-      if (isOpen) {
-        fetchSharedUsers();
-      }
-    }
-    return cancel;
-  }, [file, isOpen, fetchSharedUsers, cancel]);
-
-  const dialogProps = useDialog(isOpen, onClose, "Share file");
-
-  if (!isOpen || !file) return null;
-
-  const publicUrl = shareToken
-    ? `${window.location.origin}/share/${shareToken}`
-    : null;
-
-  const handleGenerateLink = async () => {
+    mounted.current = true;
+    loadPeople();
+    return () => {
+      mounted.current = false;
+      cancel();
+    };
+  }, [loadPeople, cancel]);
+  const close = () => {
+    if (!locked.current) onClose();
+  };
+  const notify = (changes) => {
+    onShareUpdate?.({
+      ...file,
+      isPublic: !!token,
+      shareToken: token,
+      ...changes,
+    });
+    window.dispatchEvent(new CustomEvent("vault:files-changed"));
+    window.dispatchEvent(new CustomEvent("vault:notifications-changed"));
+  };
+  const action = async (key, operation) => {
+    if (locked.current) return;
+    locked.current = true;
+    setPending(key);
     setError("");
     setSuccess("");
-    setLoading(true);
     try {
-      const res = await filesApi.generateShareLink(file.id);
-      const { shareToken: newToken } = res.data.data;
-      setShareToken(newToken);
-      setSuccess("Public share link generated!");
-      
-      const updatedFile = { ...file, shareToken: newToken, isPublic: true };
-      onShareUpdate && onShareUpdate(updatedFile);
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to generate share link");
+      await operation();
+    } catch (reason) {
+      if (mounted.current)
+        setError(
+          reason.response?.data?.message ||
+            reason.message ||
+            "This change could not be saved. Try again.",
+        );
     } finally {
-      setLoading(false);
+      locked.current = false;
+      if (mounted.current) setPending("");
     }
   };
-
-  const handleRevokeLink = async () => {
-    setError("");
-    setSuccess("");
-    setLoading(true);
-    try {
+  const publicUrl = token ? `${window.location.origin}/share/${token}` : "";
+  const generate = () =>
+    action("link", async () => {
+      const response = await filesApi.generateShareLink(file.id);
+      if (!mounted.current) return;
+      const nextToken = response.data.data.shareToken;
+      setToken(nextToken);
+      setSuccess("Public link created.");
+      notify({ shareToken: nextToken, isPublic: true });
+    });
+  const revoke = () =>
+    action("revoke", async () => {
       await filesApi.revokeShareLink(file.id);
-      setShareToken(null);
-      setSuccess("Public link removed!");
-
-      const updatedFile = { ...file, shareToken: null, isPublic: false };
-      onShareUpdate && onShareUpdate(updatedFile);
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to remove share link");
-    } finally {
-      setLoading(false);
-    }
+      if (!mounted.current) return;
+      setToken(null);
+      setConfirmRevoke(false);
+      setSuccess("Public link removed. Account access is unchanged.");
+      notify({ shareToken: null, isPublic: false });
+    });
+  const grant = (event) => {
+    event.preventDefault();
+    if (!identifier.trim()) return;
+    const target = identifier.trim();
+    action("grant", async () => {
+      await filesApi.shareWithUser(file.id, { targetIdentifier: target });
+      if (!mounted.current) return;
+      setIdentifier("");
+      setSuccess(`Access granted to ${target}.`);
+      loadPeople();
+      notify({ accountShared: true });
+    });
   };
-
-  const handleShareWithUser = async (e) => {
-    e.preventDefault();
-    if (!targetIdentifier.trim()) return;
-
-    setError("");
-    setSuccess("");
-    setLoading(true);
-    try {
-      await filesApi.shareWithUser(file.id, { targetIdentifier: targetIdentifier.trim() });
-      setSuccess(`File shared with ${targetIdentifier.trim()}!`);
-      setTargetIdentifier("");
-      fetchSharedUsers();
-      window.dispatchEvent(new CustomEvent("vault:notifications-changed"));
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to share file with user");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleUnshareUser = async (targetUserId, username) => {
-    setError("");
-    setSuccess("");
-    try {
-      await filesApi.unshareWithUser(file.id, targetUserId);
-      setSuccess(`Access removed for ${username}`);
-      setSharedUsers((prev) => prev.filter((u) => u.userId !== targetUserId));
-      window.dispatchEvent(new CustomEvent("vault:notifications-changed"));
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to remove access");
-    }
-  };
-
-  const copyToClipboard = () => {
-    if (publicUrl) {
-      navigator.clipboard.writeText(publicUrl);
-      setSuccess("Link copied to clipboard!");
-    }
-  };
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm cursor-pointer animate-fade-in" aria-label="Close dialog" onClick={onClose} />
-
-      <div {...dialogProps} className="relative w-full max-w-md rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-panel)] p-6 shadow-2xl z-10 animate-scale-up origin-center">
-        <RequestError message={usersError} onRetry={fetchSharedUsers} />
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--theme-border)] pb-4 mb-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--theme-text-muted)] shrink-0 shadow-sm">
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth="1.75" />
-                <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth="1.75" />
-                <circle cx="18" cy="19" r="1.5" stroke="currentColor" strokeWidth="1.75" />
-                <path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5" stroke="currentColor" strokeWidth="1.75" />
-              </svg>
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-bold text-base text-[var(--theme-text)] truncate apple-headline">{file.name}</h3>
-              <p className="text-xs text-[var(--theme-text-muted)] apple-caption">Share this file</p>
-            </div>
+  const remove = (person) =>
+    action(`remove:${person.userId}`, async () => {
+      await filesApi.unshareWithUser(file.id, person.userId);
+      if (!mounted.current) return;
+      const remaining = people.filter(
+        (entry) => entry.userId !== person.userId,
+      );
+      setPeople(remaining);
+      setSuccess(`Access removed for ${person.username || person.email}.`);
+      notify({
+        accountShared: remaining.length > 0,
+        sharedWith: remaining.map((person) => ({ id: person.shareId, userId: person.userId, user: { id: person.userId, username: person.username, email: person.email } })),
+      });
+    });
+  const copy = () =>
+    action("copy", async () => {
+      try {
+        await navigator.clipboard.writeText(publicUrl);
+      } catch {
+        throw new Error("Couldn’t copy the link. Select it and copy manually.");
+      }
+      if (mounted.current) setSuccess("Link copied.");
+    });
+  const linkPanel = (
+    <div className="vd-share-panel">
+      <p className="vd-muted">
+        Anyone with an active public link can open this file. Account access is
+        managed separately.
+      </p>
+      {token ? (
+        <>
+          <div className="vd-share-link">
+            <TextField
+              label="Public share link"
+              value={publicUrl}
+              readOnly
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button
+              variant="secondary"
+              onClick={copy}
+              loading={pending === "copy"}
+              disabled={!!pending}
+            >
+              Copy link
+            </Button>
           </div>
-
-          <button
-            type="button"
-            aria-label="Close dialog" onClick={onClose}
-            className="w-7 h-7 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:border-white/30 flex items-center justify-center transition-colors cursor-pointer touch-target-44"
-            title="Close"
+          <div className="vd-share-link-status">
+            <Badge tone="success">Link active</Badge>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={!!pending}
+              onClick={() => setConfirmRevoke(true)}
+            >
+              Remove link
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="vd-share-link-empty">
+          <Icon name="document" size={28} />
+          <p>No public link is active.</p>
+          <Button
+            onClick={generate}
+            loading={pending === "link"}
+            disabled={!!pending}
           >
-            <span className="text-xs font-bold">✕</span>
-          </button>
+            Create link
+          </Button>
         </div>
-
-        {/* Feedback Alerts */}
-        {error && (
-          <div id="sharemodal-error" role="alert" className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono apple-mono">
-            {error}
-          </div>
-        )}
-        {success && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono flex items-center gap-2 apple-mono">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>{success}</span>
-          </div>
-        )}
-
-        {/* Physical Segmented Tab Switcher */}
-        <div className="flex items-center p-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] mb-5">
-          <button
-            type="button"
-            onClick={() => setActiveTab("link")}
-            className={`flex-1 py-1.5 rounded-lg text-xs transition-all cursor-pointer apple-caption ${
-              activeTab === "link"
-                ? "bg-[var(--theme-panel)] text-[var(--theme-text)] font-semibold shadow-sm border border-[var(--theme-border)]"
-                : "text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]"
-            }`}
-          >
-            <span className="block truncate">Public Link</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("user")}
-            className={`flex-1 py-1.5 rounded-lg text-xs transition-all cursor-pointer apple-caption ${
-              activeTab === "user"
-                ? "bg-[var(--theme-panel)] text-[var(--theme-text)] font-semibold shadow-sm border border-[var(--theme-border)]"
-                : "text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]"
-            }`}
-          >
-            <span className="block truncate">Share with People</span>
-          </button>
-        </div>
-
-        {/* Tab 1: Public Share Link */}
-        {activeTab === "link" && (
-          <div className="space-y-4">
-            {publicUrl ? (
-              <div className="space-y-3">
-                <label htmlFor="sharemodal-field-1" className="block text-xs font-medium text-[var(--theme-text)]">
-                  Share Link
-                </label>
-                <div className="flex items-center gap-2">
-                  <input id="sharemodal-field-1" aria-invalid={Boolean(error)} aria-describedby={error ? "sharemodal-error" : undefined}
-                    type="text"
-                    readOnly
-                    value={publicUrl}
-                    className="flex-1 px-3 py-2.5 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs font-mono select-all focus:outline-none shadow-inner"
-                  />
-                  <button
-                    type="button"
-                    onClick={copyToClipboard}
-                    className="px-4 py-2.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text)] text-xs font-semibold hover:border-white/30 transition-all shrink-0 cursor-pointer shadow-sm"
-                  >
-                    Copy
-                  </button>
-                </div>
-
-                <div className="pt-2 flex items-center justify-between">
-                  <span className="text-xs text-emerald-400 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Link Active
+      )}
+    </div>
+  );
+  const accountPanel = (
+    <div className="vd-share-panel">
+      <form onSubmit={grant} className="vd-share-grant">
+        <TextField
+          label="Account email or username"
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+          placeholder="name@example.com"
+          required
+          maxLength={254}
+          disabled={!!pending}
+          autoComplete="off"
+        />
+        <Button
+          type="submit"
+          loading={pending === "grant"}
+          disabled={!!pending || !identifier.trim()}
+        >
+          Grant access
+        </Button>
+      </form>
+      <p className="vd-muted">
+        Grant access to an existing VaultDrive account. This does not send an
+        email invitation.
+      </p>
+      <div className="vd-share-people">
+        <h3>People with access {loading || peopleError ? "" : `(${people.length})`}</h3>
+        <RequestError message={peopleError} onRetry={loadPeople} />
+        {loading ? (
+          <Skeleton label="Loading people with access" />
+        ) : (
+          !peopleError &&
+          (people.length ? (
+            <ul>
+              {people.map((person) => (
+                <li key={person.userId}>
+                  <span className="vd-avatar" aria-hidden="true">
+                    {(person.username || person.email || "U")
+                      .charAt(0)
+                      .toUpperCase()}
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleRevokeLink}
-                    disabled={loading}
-                    className="text-xs text-rose-400 hover:underline cursor-pointer"
+                  <div>
+                    <strong>{person.username || person.email}</strong>
+                    <span>{person.email}</span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => remove(person)}
+                    disabled={!!pending}
+                    loading={pending === `remove:${person.userId}`}
+                    aria-label={`Remove access for ${person.username || person.email}`}
                   >
-                    Remove Link
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-5 space-y-3">
-                <p className="text-xs text-[var(--theme-text-muted)] leading-relaxed">
-                  Create a link anyone can use to view this file.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleGenerateLink}
-                  disabled={loading}
-                  className="px-5 py-2.5 rounded-xl text-xs font-mono font-semibold text-[#0d0f12] bg-[var(--theme-accent)] hover:brightness-110 transition-all shadow-md cursor-pointer"
-                >
-                  {loading ? "Generating..." : "Create Link"}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 2: Share with Specific User */}
-        {activeTab === "user" && (
-          <div className="space-y-5">
-            <form onSubmit={handleShareWithUser} className="space-y-4">
-              <div>
-                <label htmlFor="sharemodal-field-2" className="block text-xs font-medium text-[var(--theme-text)] mb-2">
-                  Share with a specific person
-                </label>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <input id="sharemodal-field-2" aria-invalid={Boolean(error)} aria-describedby={error ? "sharemodal-error" : undefined}
-                    type="text"
-                    value={targetIdentifier}
-                    onChange={(e) => setTargetIdentifier(e.target.value)}
-                    placeholder="User email or username..."
-                    required
-                    className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[var(--theme-text)] text-xs placeholder:text-[var(--theme-text-muted)]/40 focus:border-white/30 focus:outline-none shadow-inner transition-colors"
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading || !targetIdentifier.trim()}
-                    className="px-4 py-2.5 rounded-xl text-xs font-mono font-semibold text-[#0d0f12] bg-[var(--theme-accent)] hover:brightness-110 disabled:opacity-50 transition-all shadow-md shrink-0 cursor-pointer"
-                  >
-                    {loading ? "Sharing..." : "Share"}
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            {/* List of users who currently have access */}
-            <div className="border-t border-[var(--theme-border)] pt-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[var(--theme-text)]">
-                  People with access ({sharedUsers.length})
-                </span>
-                {loadingUsers && (
-                  <span className="text-xs text-[var(--theme-text-muted)] animate-pulse">Syncing…</span>
-                )}
-              </div>
-
-              {!loadingUsers && !usersError && sharedUsers.length === 0 ? (
-                <div className="p-4 rounded-xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-surface)]/40 text-center">
-                  <p className="text-xs text-[var(--theme-text-muted)]">Not shared with anyone yet.</p>
-                </div>
-              ) : (
-                <div className="max-h-48 overflow-y-auto space-y-2 pr-1 scrollbar-thin">
-                  {sharedUsers.map((user) => (
-                    <div
-                      key={user.userId}
-                      className="p-2.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] flex items-center justify-between gap-3 shadow-sm"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--theme-text-muted)] font-semibold text-xs shrink-0">
-                          {user.username?.charAt(0)?.toUpperCase() || "U"}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[var(--theme-text)] truncate">{user.username}</p>
-                          <p className="text-[10px] font-mono text-[var(--theme-text-muted)] truncate">{user.email}</p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleUnshareUser(user.userId, user.username)}
-                        className="px-2.5 py-1 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-xs font-medium transition-colors shrink-0 cursor-pointer"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="vd-share-no-people">
+              No account shares.{" "}
+              {token
+                ? "The public link is still active."
+                : "Only you can access this file."}
+            </p>
+          ))
         )}
       </div>
-    </div>,
-    document.body
+    </div>
+  );
+  return (
+    <>
+      <Dialog open onClose={close} title="Share file">
+        <div className="vd-dialog-header">
+          <h2>Share file</h2>
+          <IconButton
+            label="Close dialog"
+            icon="close"
+            onClick={close}
+            disabled={!!pending}
+          />
+        </div>
+        <div className="vd-share-file">
+          <Icon name="document" size={30} />
+          <div>
+            <strong>{file.name}</strong>
+            <span>{formatBytes(file.size)}</span>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="vd-feedback vd-feedback--error">
+            {error}
+          </p>
+        )}
+        {success && (
+          <p role="status" className="vd-feedback vd-share-success">
+            {success}
+          </p>
+        )}
+        <Tabs
+          label="Sharing method"
+          items={[
+            { label: "Public link", content: linkPanel },
+            { label: "Share with account", content: accountPanel },
+          ]}
+        />
+      </Dialog>
+      <Dialog
+        open={confirmRevoke}
+        onClose={() => {
+          if (!pending) setConfirmRevoke(false);
+        }}
+        title="Remove public link?"
+      >
+        <div className="vd-dialog-header">
+          <h2>Remove public link?</h2>
+        </div>
+        <p className="vd-muted">
+          Anyone using this public link will lose access. Account shares remain
+          available. Copies already downloaded are unaffected.
+        </p>
+        {error && <p role="alert" className="vd-feedback vd-feedback--error">{error}</p>}
+        <div className="vd-dialog-actions">
+          <Button
+            variant="secondary"
+            onClick={() => setConfirmRevoke(false)}
+            disabled={!!pending}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            onClick={revoke}
+            loading={pending === "revoke"}
+            disabled={!!pending}
+          >
+            Remove link
+          </Button>
+        </div>
+      </Dialog>
+    </>
   );
 }

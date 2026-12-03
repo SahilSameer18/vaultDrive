@@ -7,20 +7,29 @@ export function installSessionRefresh(api, { onExpired, runExclusive = (work) =>
     queue = [];
     for (const item of pending) error ? item.reject(error) : item.resolve();
   };
+  const sessionIsCurrent = async () => {
+    try { await api.get("/auth/me", { _retry: true }); return true; }
+    catch (error) { if (error.response?.status === 401) return false; throw error; }
+  };
   const refresh = async () => {
     try {
       await runExclusive(async () => {
-        try { await api.get("/auth/me", { _retry: true }); return; }
-        catch (error) { if (error.response?.status !== 401) throw error; }
-        try { await api.post("/auth/refresh", undefined, { _retry: true }); }
-        catch (error) {
-          if (error.response?.status !== 409) throw error;
-          // A competing tab rotated the shared cookie. Retry once with the latest cookie.
-          await api.post("/auth/refresh", undefined, { _retry: true });
+        if (await sessionIsCurrent()) return;
+        // A 409 means a different request rotated this cookie. Check whether its
+        // new access cookie already works before attempting one bounded retry.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try { await api.post("/auth/refresh", undefined, { _retry: true }); return; }
+          catch (error) {
+            if (error.response?.status !== 409) throw error;
+            if (await sessionIsCurrent()) return;
+            if (attempt === 1) throw error;
+          }
         }
       });
     } catch (error) {
-      if (error.response?.status === 401) onExpired();
+      // Persistent conflict cannot recover this browser's stale cookie. Clear
+      // local auth without revoking another tab's valid server session.
+      if ([401, 409].includes(error.response?.status)) onExpired();
       throw error;
     }
   };

@@ -2,6 +2,7 @@ import { useDialog } from "./hooks/useDialog";
 import { Suspense, useState, useEffect } from "react";
 import { useAuth } from "./context/AuthContext";
 import "./styles/workspace-shell.css";
+import "./styles/management.css";
 import { Outlet, useLocation } from "react-router-dom";
 import WorkspaceLoading from "./components/ui/WorkspaceLoading";
 import Topbar from "./components/layout/Topbar";
@@ -61,7 +62,6 @@ export default function AppLayout() {
   // Extract folderId from URL if user is inside /folder/:folderId
   const folderMatch = location.pathname.match(/\/folder\/([^/]+)/);
   const currentFolderId = folderMatch ? folderMatch[1] : null;
-  const isExplorerRoute = /^\/(dashboard|favourites)\/?$/.test(location.pathname) || location.pathname.startsWith("/folder/");
 
   const handleDroppedFiles = async (files) => {
     const capturedFiles = Array.from(files || []);
@@ -86,7 +86,7 @@ export default function AppLayout() {
       <div className="vd-shell__workspace">
         <Topbar key={user?.id} onToggleMobileMenu={() => setMobileMenuOpen((value) => !value)} mobileMenuOpen={mobileMenuOpen} />
         <main id="vault-main" className="vd-shell__main" tabIndex={-1}>
-          <div className="vd-shell__content">{dropError && <div className="vd-feedback vd-feedback--error" role="alert">{dropError}<button type="button" onClick={() => setDropError("")}>Dismiss</button></div>}<Suspense fallback={<WorkspaceLoading />}>{isExplorerRoute ? <Outlet /> : <div className="legacy-ui vd-shell__legacy-page"><Outlet /></div>}</Suspense></div>
+          <div className="vd-shell__content">{dropError && <div className="vd-feedback vd-feedback--error" role="alert">{dropError}<button type="button" onClick={() => setDropError("")}>Dismiss</button></div>}<Suspense fallback={<WorkspaceLoading />}><Outlet /></Suspense></div>
         </main>
       </div>
       {mobileMenuOpen && !isDesktop && (

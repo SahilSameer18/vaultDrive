@@ -1,7 +1,7 @@
 import { apiErrorMessage } from "../utils/apiError";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { GoogleLogin } from "@react-oauth/google";
+import GoogleLogin from "../components/auth/GoogleSignIn";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 
@@ -251,7 +251,7 @@ export default function RegisterPage() {
                   <div className="relative flex items-center">
                     <span className="absolute left-3 text-vault-muted pointer-events-none">
                       <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 4 4v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         <circle cx="12" cy="7" r="4" stroke="currentColor" strokeWidth="1.5" />
                       </svg>
                     </span>

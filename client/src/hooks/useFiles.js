@@ -5,13 +5,13 @@ import { useSearch } from "../context/SearchContext";
 
 const EMPTY = [];
 
-export function useFiles(folderId = null, { favourite = false, filters = {} } = {}) {
+export function useFiles(folderId = null, { favourite = false, filters = {}, allFolders = false, initialSortBy = "createdAt" } = {}) {
   const { type, dateFrom, dateTo, minSize, maxSize, sharing } = filters;
   const [files, setFiles]         = useState([]);
   const { debouncedSearchQuery } = useSearch();
-  const scope = JSON.stringify([folderId, debouncedSearchQuery?.trim() || "", favourite, type, dateFrom, dateTo, minSize, maxSize, sharing]);
+  const scope = JSON.stringify([folderId, debouncedSearchQuery?.trim() || "", favourite, allFolders, type, dateFrom, dateTo, minSize, maxSize, sharing]);
   const [loadedScope, setLoadedScope] = useState(scope);
-  const [query, setQuery] = useState({ scope, page: 1, limit: 20, sortBy: "createdAt", sortOrder: "desc" });
+  const [query, setQuery] = useState({ scope, page: 1, limit: 20, sortBy: initialSortBy, sortOrder: "desc" });
   const { limit, sortBy, sortOrder } = query;
   const page = query.scope === scope ? query.page : 1;
   const setPage = useCallback((value) => setQuery((prev) => ({ ...prev, scope, page: value })), [scope]);
@@ -21,7 +21,7 @@ export function useFiles(folderId = null, { favourite = false, filters = {} } = 
   const [pagination, setPagination] = useState({ page: 1, limit: 20, totalCount: 0, totalPages: 1 });
   const { run, cancel, loading, error } = useLatestRequest();
   const fetchFiles = useCallback((targetFolderId = folderId) => run(
-    (signal) => filesApi.list(favourite || debouncedSearchQuery?.trim() ? null : (targetFolderId || "root"), {
+    (signal) => filesApi.list(favourite || allFolders || debouncedSearchQuery?.trim() ? null : (targetFolderId || "root"), {
       search: debouncedSearchQuery?.trim() || undefined, sortBy, sortOrder, page, limit,
       favourite: favourite ? "true" : undefined, type, dateFrom, dateTo, minSize, maxSize, sharing,
     }, { signal }),
@@ -32,7 +32,7 @@ export function useFiles(folderId = null, { favourite = false, filters = {} } = 
       setLoadedScope(scope); setFiles(data.files || []);
       if (data.pagination) setPagination(data.pagination);
     },
-  ), [folderId, debouncedSearchQuery, sortBy, sortOrder, page, limit, setPage, run, scope, favourite, type, dateFrom, dateTo, minSize, maxSize, sharing]);
+  ), [folderId, debouncedSearchQuery, sortBy, sortOrder, page, limit, setPage, run, scope, favourite, allFolders, type, dateFrom, dateTo, minSize, maxSize, sharing]);
   useEffect(() => { fetchFiles(); return cancel; }, [fetchFiles, cancel]);
 
   // Toggle privacy status via share-link generate/revoke endpoints so isPublic and shareToken stay 100% in sync!

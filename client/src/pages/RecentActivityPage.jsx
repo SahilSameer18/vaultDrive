@@ -1,125 +1,57 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { filesApi } from "../api/files.api";
-import { FileCategoryIcon } from "../utils/fileIcons";
-import { formatBytes, formatDate } from "../utils/formatters";
-import FilePreviewModal from "../components/file/FilePreviewModal";
+import { useSearch } from "../context/SearchContext";
+import { useLatestRequest } from "../hooks/useLatestRequest";
+import { Button, TextField } from "../components/ui/foundations";
+import { EmptyState } from "../components/ui/feedback";
+import { useToast } from "../components/ui/Toast";
 import FileSkeleton from "../components/ui/FileSkeleton";
+import RequestError from "../components/ui/RequestError";
+import FilePreviewModal from "../components/file/FilePreviewModal";
+import ShareModal from "../components/file/ShareModal";
+import SharedFileCollection from "../components/management/SharedFileCollection";
+import "../styles/sharing.css";
 
 export default function RecentActivityPage() {
-  const [recentFiles, setRecentFiles] = useState([]);
-  const [loading, setLoading]         = useState(true);
-  const [error, setError]             = useState(null);
-  const [previewFile, setPreviewFile] = useState(null);
-
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await filesApi.list(null, { limit: 12 });
-        const allFiles = res.data.data.files || [];
-        const sorted = [...allFiles].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        setRecentFiles(sorted.slice(0, 12));
-      } catch (err) {
-        setError(err.response?.data?.message || "Failed to load recent activity");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  return (
-    <div className="space-y-6 fade-in select-none pb-12">
-      
-      {/* Header */}
-      <div className="pb-4 border-b border-[var(--theme-border)]">
-        <nav className="flex items-center gap-2 text-xs text-[var(--theme-text-muted)] mb-1">
-          <Link to="/dashboard" className="text-[var(--theme-text)] hover:underline">
-            Root
-          </Link>
-          <span className="text-[var(--theme-border)]">/</span>
-          <span className="text-[var(--theme-text)]">Recent Activity</span>
-        </nav>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--theme-text)]">
-          Recent Activity
-        </h1>
-        <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-          The latest uploads and changes across your Vault, newest first.
-        </p>
-      </div>
-
-      {/* Content */}
-      {loading ? (
-        <FileSkeleton count={5} viewMode="list" />
-      ) : error ? (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-mono">
-          [ERROR] {error}
-        </div>
-      ) : recentFiles.length === 0 ? (
-        <div className="min-h-[350px] rounded-2xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-panel)]/30 flex flex-col items-center justify-center p-8 text-center shadow-inner">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--theme-surface)] border border-[var(--theme-accent)]/30 flex items-center justify-center mb-3 shadow-md">
-            <svg className="w-7 h-7 text-[var(--theme-accent)]" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
-              <path d="M12 7v5l3 3" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-            </svg>
-          </div>
-          <h3 className="text-base font-bold text-[var(--theme-text)]">No Recent Activity Recorded</h3>
-          <p className="text-xs text-[var(--theme-text-muted)] mt-1 max-w-sm leading-relaxed">
-            Upload files or create folders and your activity will show up here.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {recentFiles.map((file) => (
-            <div
-              key={file.id}
-              className="p-3.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-panel)] hover:border-[var(--theme-accent)]/50 hover:bg-[var(--theme-surface)]/60 transition-all flex items-center justify-between gap-4 shadow-sm"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[var(--theme-surface)] border border-[var(--theme-border)] flex items-center justify-center shrink-0 shadow-inner">
-                  <FileCategoryIcon mimetype={file.mimeType} className="w-4 h-4 text-[var(--theme-text-muted)]" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--theme-text)] truncate">{file.name}</p>
-                  <p className="text-[10px] font-mono text-[var(--theme-text-muted)] mt-0.5">
-                    Uploaded {formatDate(file.createdAt)} <span className="opacity-40">•</span> {formatBytes(file.size)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPreviewFile(file)}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[10px] font-mono text-[var(--theme-text)] hover:border-white/20 transition-colors cursor-pointer shadow-sm"
-                >
-                  Preview
-                </button>
-                <a
-                  href={file.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  className="p-1.5 text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface)] rounded-lg transition-colors cursor-pointer"
-                  title="Download"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                    <path d="M12 15V3m0 0l-4 4m4-4l4 4M2 17l.621 2.485A2 2 0 0 0 4.561 21h14.878a2 2 0 0 0 1.94-1.515L22 17" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <FilePreviewModal
-        isOpen={!!previewFile}
-        onClose={() => setPreviewFile(null)}
-        file={previewFile}
-      />
-
+  const { searchQuery, setSearchQuery, debouncedSearchQuery } = useSearch();
+  const scope = debouncedSearchQuery.trim();
+  const [query, setQuery] = useState({ scope, page: 1 });
+  const page = query.scope === scope ? query.page : 1;
+  const [result, setResult] = useState({ scope: null, files: [], pagination: { totalCount: 0, totalPages: 1 } });
+  const files = result.scope === scope ? result.files : [];
+  const [previewId, setPreviewId] = useState(null);
+  const [manageFile, setManageFile] = useState(null);
+  const [pendingFavourite, setPendingFavourite] = useState(null);
+  const favouriteLock = useRef(false);
+  const { addToast } = useToast();
+  const { run, cancel, loading, error } = useLatestRequest();
+  const load = useCallback(() => run((signal) => filesApi.list(null, { page, limit: 12, sortBy: "createdAt", sortOrder: "desc", search: scope || undefined }, { signal }), (response) => {
+    const data = response.data.data;
+    if (page > Math.max(1, data.pagination?.totalPages || 1)) { setQuery({ scope, page: Math.max(1, data.pagination?.totalPages || 1) }); return; }
+    setResult({ scope, files: data.files || [], pagination: data.pagination || { totalCount: data.files?.length || 0, totalPages: 1 } });
+  }), [page, scope, run]);
+  useEffect(() => { load(); window.addEventListener("vault:files-changed", load); return () => { cancel(); window.removeEventListener("vault:files-changed", load); }; }, [load, cancel]);
+  const favourite = async (file) => {
+    if (favouriteLock.current) return;
+    favouriteLock.current = true; setPendingFavourite(file.id);
+    try {
+      const response = await filesApi.setFavourite(file.id, !file.isFavourite);
+      setResult((current) => ({ ...current, files: current.files.map((entry) => entry.id === file.id ? { ...entry, ...response.data.data.file } : entry) }));
+      window.dispatchEvent(new CustomEvent("vault:favourites-changed"));
+    } catch (reason) { addToast(reason.response?.data?.message || "Couldn’t update favourite. Try again.", "error"); }
+    finally { favouriteLock.current = false; setPendingFavourite(null); }
+  };
+  const preview = files.find((file) => file.id === previewId);
+  return <section className="vd-design vd-management-page">
+    <header className="vd-management-header"><div><h1 className="vd-title">Recent uploads</h1><p>Your latest files across every folder, newest first.</p></div><Button variant="secondary" onClick={load} loading={loading}>Refresh</Button></header>
+    <div className="vd-sharing-toolbar"><TextField label="Search recent uploads" type="search" value={searchQuery} placeholder="Find a file by name" onChange={(event) => setSearchQuery(event.target.value)} /></div>
+    <div className="vd-surface vd-management-workbench" data-surface="charcoal" aria-busy={loading}>
+      <RequestError message={error} onRetry={load} />
+      {loading && !files.length ? <FileSkeleton viewMode="list" /> : files.length ? <><SharedFileCollection key={`${scope}:${page}`} files={files} onOpen={(file) => setPreviewId(file.id)} onManage={setManageFile} onFavourite={favourite} pendingFavourite={pendingFavourite} onError={(message) => addToast(message, "error")} />
+        <nav className="vd-sharing-pagination" aria-label="Recent uploads pages"><span>{(page - 1) * 12 + 1}–{Math.min(page * 12, result.pagination.totalCount)} of {result.pagination.totalCount} files</span><div><Button variant="secondary" size="sm" disabled={loading || page <= 1} onClick={() => setQuery({ scope, page: page - 1 })}>Previous</Button><span>{page} / {Math.max(1, result.pagination.totalPages)}</span><Button variant="secondary" size="sm" disabled={loading || page >= result.pagination.totalPages} onClick={() => setQuery({ scope, page: page + 1 })}>Next</Button></div></nav>
+      </> : !error && <EmptyState title={scope ? "No matching uploads" : "Your next upload starts here"} description={scope ? "Try another file name." : "Files you upload to any folder appear here, newest first."}>{scope && <Button variant="secondary" onClick={() => setSearchQuery("")}>Clear search</Button>}</EmptyState>}
     </div>
-  );
+    <ShareModal isOpen={!!manageFile} file={manageFile} onClose={() => setManageFile(null)} onShareUpdate={(updated) => { setManageFile(updated); load(); }} />
+    <FilePreviewModal isOpen={!!preview} file={preview} onClose={() => setPreviewId(null)} />
+  </section>;
 }

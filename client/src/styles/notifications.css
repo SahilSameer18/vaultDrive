@@ -1,0 +1,22 @@
+.vd-notifications { position: relative; }
+.vd-notifications__bell { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--vd-text); cursor: pointer; }
+.vd-notifications__bell:hover { background: var(--vd-soft); }
+.vd-notifications__count { position: absolute; top: 1px; right: 0; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; font-size: 10px; font-weight: 700; color: var(--vd-action-text); background: var(--vd-action); }
+.vd-notifications__panel { position: absolute; z-index: 60; top: calc(100% + 16px); right: -12px; width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 120px); overflow: auto; padding: 16px; border: 1px solid var(--vd-border); border-radius: 24px; background: var(--vd-surface); box-shadow: var(--vd-shadow-overlay); animation: vd-notifications-enter 160ms var(--vd-ease); }
+.vd-notifications__panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--vd-border); }
+.vd-notifications__panel > header > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vd-notifications__panel h2 { font-size: 17px; font-weight: 700; margin: 0; }
+.vd-notifications__panel > .vd-feedback, .vd-notifications__panel > .vd-stack { margin-block: 12px; }
+.vd-notifications__list { display: grid; gap: 8px; margin-top: 12px; }
+.vd-notification { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--vd-border); border-radius: 16px; padding: 8px; background: var(--vd-surface); }
+.vd-notification--unread { background: var(--vd-selected); border-color: var(--vd-selected); }
+.vd-notification__symbol { padding-top: 13px; color: var(--vd-muted); flex-shrink: 0; }
+.vd-notification__open { display: grid; gap: 5px; text-align: left; min-width: 0; min-height: 44px; flex: 1; padding: 8px 0; border: 0; background: transparent; color: var(--vd-text); cursor: pointer; }
+.vd-notification__open strong { font: 700 13px/20px var(--vd-font); overflow-wrap: anywhere; }
+.vd-notification__open span { font: 400 13px/20px var(--vd-font); overflow-wrap: anywhere; }
+.vd-notification__open time { font: 400 11px/16px var(--vd-font); color: var(--vd-muted); }
+.vd-notification .vd-icon-button { flex-shrink: 0; width: 44px; min-width: 44px; border: 0; background: transparent; }
+.vd-notifications__panel > footer { padding: 16px 4px 0; color: var(--vd-muted); font-size: 11px; }
+@keyframes vd-notifications-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media(max-width: 767px) { .vd-notifications__panel { position: fixed; top: 72px; left: 12px; right: 12px; width: auto; max-height: calc(100dvh - 96px); } }
+@media(prefers-reduced-motion: reduce) { .vd-notifications__panel { animation: none; } }

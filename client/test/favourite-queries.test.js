@@ -13,7 +13,7 @@ let vite, createRoot, root, files, folders, search, filesApi, foldersApi;
 const flush = () => act(async () => new Promise((resolve) => setImmediate(resolve)));
 before(async () => {
   ({ createRoot } = await import("react-dom/client"));
-  vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true } });
+  vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, cacheDir: fileURLToPath(new URL("../node_modules/.vite-tests/favourite-queries.test", import.meta.url)), plugins: [react()], server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", optimizeDeps: { noDiscovery: true } });
   [files, folders, search, filesApi, foldersApi] = await Promise.all(["hooks/useFiles.js", "hooks/useFolders.js", "context/SearchContext.jsx", "api/files.api.js", "api/folders.api.js"].map((path) => vite.ssrLoadModule(`/src/${path}`)));
 });
 afterEach(async () => { if (root) await act(async () => root.unmount()); root = null; document.body.innerHTML = ""; });
@@ -42,4 +42,13 @@ test("favourite folders have their own bounded query and page controls", async (
     await act(async () => state.setPage(2)); await flush(); assert.equal(calls.at(-1).page, 2); assert.equal(state.folders[0].id, "folder-2");
     await act(async () => state.removeFolderFromState("folder-2")); assert.equal(state.folders.length, 0); assert.equal(state.pagination.totalCount, 24);
   } finally { foldersApi.foldersApi.list = original; }
+});
+
+
+test("large-file view queries every owned folder with a real size threshold and size sort", async () => {
+  const original=filesApi.filesApi.list;let call;
+  filesApi.filesApi.list=async(folder,params)=>{call={folder,...params};return {data:{data:{files:[],pagination:{totalCount:0,totalPages:1}}}};};
+  function Probe(){files.useFiles(null,{allFolders:true,initialSortBy:"size",filters:{minSize:10485761}});return null;}
+  try{await mount(React.createElement(search.SearchProvider,null,React.createElement(Probe)));await flush();assert.equal(call.folder,null);assert.equal(call.minSize,10485761);assert.equal(call.sortBy,"size");assert.equal(call.sortOrder,"desc");}
+  finally{filesApi.filesApi.list=original;}
 });

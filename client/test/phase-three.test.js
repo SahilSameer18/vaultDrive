@@ -24,8 +24,8 @@ async function mount(component) {
 const load = (path) => vite.ssrLoadModule(`/src/${path}`);
 before(async () => {
   ({ createRoot } = await import('react-dom/client'));
-  vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [react()],
-    server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
+  vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, cacheDir: fileURLToPath(new URL("../node_modules/.vite-tests/phase-three.test", import.meta.url)), plugins: [react()],
+    server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   for (const [name, path] of Object.entries({ request: 'hooks/useLatestRequest.js', files: 'hooks/useFiles.js', folders: 'hooks/useFolders.js',
     uploads: 'context/UploadContext.jsx', search: 'context/SearchContext.jsx', filesApi: 'api/files.api.js', foldersApi: 'api/folders.api.js', queue: 'utils/uploadQueue.js',
     content: 'utils/content.js', download: 'utils/download.js', dialog: 'components/folder/CreateFolderModal.jsx', upload: 'components/file/UploadModal.jsx',
@@ -141,9 +141,10 @@ test('modal file drops queue once and cannot reach the background uploader', asy
 });
 
 test('closed previews render safely and Office documents never contact external viewers', async () => {
+  globalThis.fetch=async()=>assert.fail('An unsupported Office preview must not request an external viewer');
   await mount(React.createElement(modules.preview.default,{isOpen:false,file:null,onClose:()=>{}}));assert.equal(document.querySelector('[role=dialog]'),null);
   await act(async()=>root.render(React.createElement(modules.preview.default,{isOpen:true,file:{id:'doc',name:'report.docx',url:'http://localhost/content'},onClose:()=>{}})));
-  assert.equal(document.querySelector('iframe'),null);assert.match(document.body.textContent,/external viewer/);
+  assert.equal(document.querySelector('iframe'),null);assert.ok([...document.querySelectorAll('button')].some(button=>button.textContent.includes('Download file')));
 });
 
 test('permission failures are shown as errors rather than a successful empty access list', async () => {
@@ -181,7 +182,7 @@ test('storage failures cannot masquerade as zero usage and retry recovers', asyn
   const api=modules.filesApi.filesApi, auth=modules.authApi.authApi, old=api.getStorageStats, me=auth.getMe;
   api.getStorageStats=async()=>{throw new Error('Storage unavailable');};auth.getMe=async()=>({data:{data:{user:{id:'u'}}}});
   try {
-    await mount(React.createElement(modules.auth.AuthProvider,null,React.createElement(modules.storage.default)));await flush();
+    await mount(React.createElement(MemoryRouter,null,React.createElement(modules.auth.AuthProvider,null,React.createElement(modules.storage.default))));await flush();
     assert.match(document.querySelector('[role=alert]').textContent,/Storage unavailable/);assert.doesNotMatch(document.body.textContent,/Free Space/);
     api.getStorageStats=async()=>({data:{data:{totalBytes:1024,totalQuotaBytes:1073741824,categories:{doc:{bytes:1024,count:1},image:{bytes:0,count:0},media:{bytes:0,count:0},archive:{bytes:0,count:0}}}}});
     await act(async()=>document.querySelector('[role=alert] button').click());await flush();assert.equal(document.querySelector('[role=alert]'),null);assert.match(document.body.textContent,/1.0 KB|1 KB/);
