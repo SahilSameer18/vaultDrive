@@ -28,11 +28,17 @@
 .vd-sidebar__scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 24px; scrollbar-width: thin; }
 .vd-sidebar__nav { display: grid; gap: 6px; }
 .vd-nav-link { position: relative; min-height: 44px; width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; background: transparent; color: var(--vd-text); border-radius: 12px; text-align: left; font-size: 13px; font-weight: 550; transition: background 160ms var(--vd-state), color 160ms var(--vd-state); }
-.vd-nav-link svg { flex: 0 0 20px; }
-.vd-nav-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: vd-shell-label 100ms ease-out; }
-.vd-nav-link:hover { background: var(--vd-soft); }
-.vd-nav-link--active { background: var(--vd-selected); color: var(--vd-selected-text) !important; font-weight: 750; border-radius: 16px 5px 5px 16px; }
-.vd-nav-link--active::before { content: ''; position: absolute; width: 3px; height: 20px; top: 12px; left: 0; background: var(--vd-accent); border-radius: 3px; }
+.vd-nav-link svg { position: relative; z-index: 1; flex: 0 0 20px; }
+.vd-nav-link > span:not(.vd-nav-link__indicator) { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: vd-shell-label 100ms ease-out; }
+.vd-nav-link--active { color: var(--vd-selected-text) !important; font-weight: 750; border-radius: 16px 5px 5px 16px; }
+.vd-nav-link__indicator { position: absolute; inset: 0; z-index: 0; background: var(--vd-selected); border-radius: inherit; pointer-events: none; }
+.vd-nav-link__indicator::before { content: ''; position: absolute; width: 3px; height: 20px; top: calc(50% - 10px); left: 0; background: var(--vd-accent); border-radius: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .vd-nav-link:not(.vd-nav-link--active):hover { background: var(--vd-soft); }
+  .vd-nav-link > svg { transition: transform var(--vd-fast) var(--vd-ease); }
+  .vd-nav-link:hover > svg { transform: translateX(2px); }
+  .vd-nav-link:active > svg { transform: translateX(2px) scale(.94); }
+}
 .vd-sidebar__folders { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--vd-border); }
 .vd-sidebar__section-label { display: flex; align-items: center; justify-content: space-between; color: var(--vd-muted); font-size: 11px; padding: 0 12px 10px; }
 .vd-sidebar__folders .font-mono, .vd-sidebar__folder-popover .font-mono { font-family: var(--vd-font); }
@@ -43,6 +49,7 @@
 .vd-sidebar__footer { padding: 12px; border-top: 1px solid var(--vd-border); }
 .vd-sidebar__storage { display: block; border-radius: 12px; padding: 14px 10px 18px; margin-bottom: 6px; }
 .vd-sidebar__storage:hover { background: var(--vd-soft); }
+.vd-sidebar__storage--active, .vd-sidebar__storage--active:hover { background: var(--vd-selected); color: var(--vd-selected-text) !important; }
 .vd-sidebar__storage-title { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 650; }
 .vd-sidebar__storage-copy { margin: 12px 0 9px; display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--vd-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .vd-sidebar__storage-copy strong { color: var(--vd-text); font-weight: 650; }
@@ -91,6 +98,9 @@
 @keyframes vd-shell-label { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vd-shell-menu { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes vd-shell-drawer { from { transform: translateX(-100%); } to { transform: none; } }
+html:not([data-motion-input='pointer']) .vd-nav-link,
+html:not([data-motion-input='pointer']) .vd-nav-link > svg { transition: none; }
+html:not([data-motion-input='pointer']) .vd-nav-link > span:not(.vd-nav-link__indicator) { animation: none; }
 @media (max-width: 1279px) { .vd-shell__main { padding: 24px; } .vd-topbar { padding-inline: 24px; gap: 16px; } .vd-topbar__username { max-width: 100px; } }
 @media (max-width: 1023px) {
   .vd-shell { padding: 8px; } .vd-shell__sidebar { display: none; }

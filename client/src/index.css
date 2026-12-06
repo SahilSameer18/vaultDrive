@@ -144,8 +144,9 @@ html {
 }
 
 body {
-  background-color: var(--color-vault-bg);
-  color: var(--color-vault-text);
+  background-color: var(--vd-canvas);
+  color: var(--vd-text);
+  color-scheme: light;
   font-family: var(--font-sans);
   min-height: 100vh;
 }

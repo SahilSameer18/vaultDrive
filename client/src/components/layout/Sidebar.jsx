@@ -2,6 +2,7 @@ import RequestError from "../ui/RequestError";
 import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { useState, useEffect, useCallback, useRef, useId } from "react";
 import { NavLink, useLocation, Link, useNavigate } from "react-router-dom";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { filesApi } from "../../api/files.api";
 import { foldersApi } from "../../api/folders.api";
 import { formatBytes } from "../../utils/formatters";
@@ -21,6 +22,15 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
   const { run, cancel, loading, error } = useLatestRequest();
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationMotionId = useId();
+  const reducedMotion = useReducedMotion();
+  const pointerNavigation = typeof document !== "undefined" && document.documentElement.dataset.motionInput === "pointer";
+  const indicatorTransition = { layout: reducedMotion || !pointerNavigation ? { duration: 0 } : { type: "spring", duration: 0.2, bounce: 0 } };
+  // A mobile selection closes the whole drawer. Keep its marker static so a
+  // newly selected shared-layout child cannot hold the drawer's exit open.
+  const activeIndicator = () => onCloseMobileMenu
+    ? <span className="vd-nav-link__indicator" aria-hidden="true" />
+    : <motion.span className="vd-nav-link__indicator" layoutId="sidebar-active" initial={false} transition={indicatorTransition} aria-hidden="true" />;
 
   const loadStatsAndFolders = useCallback(() => run(async (signal) => Promise.all([
     foldersApi.list(null, { signal }), filesApi.getStorageStats({ signal }),
@@ -125,7 +135,7 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
   const folderTree = <FolderSidebar folders={allFolders} onSelectFolder={closeNavigation} onRenameFolder={setRenameTarget} onDeleteFolder={setDeleteTarget} />;
 
   return (
-    <aside className={`vd-sidebar ${collapsed ? "vd-sidebar--collapsed" : ""}`} aria-label="Vault navigation">
+    <LayoutGroup id={navigationMotionId}><aside className={`vd-sidebar ${collapsed ? "vd-sidebar--collapsed" : ""}`} aria-label="Vault navigation">
       <div className="vd-sidebar__brand">
         <Link to="/dashboard" onClick={closeNavigation} aria-label="VaultDrive home"><Brand compact={collapsed} /></Link>
         {onCloseMobileMenu && <IconButton label="Close navigation menu" icon="close" onClick={onCloseMobileMenu} />}
@@ -139,7 +149,7 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
       <div className="vd-sidebar__scroll">
         <nav className="vd-sidebar__nav" aria-label="Main navigation">
           {links.map(([to, label, icon]) => <NavLink key={to} to={to} {...hint(label)} aria-label={collapsed ? label : undefined} onClick={closeNavigation} className={({ isActive }) => `vd-nav-link ${isActive || (to === "/dashboard" && location.pathname.startsWith("/folder/")) ? "vd-nav-link--active" : ""}`}>
-            <ShellIcon name={icon} />{!collapsed && <span>{label}</span>}
+            {({ isActive }) => <>{(isActive || (to === "/dashboard" && location.pathname.startsWith("/folder/"))) && activeIndicator()}<ShellIcon name={icon} />{!collapsed && <span>{label}</span>}</>}
           </NavLink>)}
         </nav>
         <RequestError message={error} onRetry={loadStatsAndFolders} />
@@ -155,19 +165,19 @@ export default function Sidebar({ onCloseMobileMenu, collapsed = false, onToggle
         {!allFolders.length && <p className="vd-sidebar__empty">{loading ? "Loading folders…" : error ? "Folders could not be loaded." : "Create a folder in My files to get started."}</p>}
       </section>}
       <div className="vd-sidebar__footer">
-        <Link to="/storage" {...hint("Storage")} onClick={closeNavigation} className="vd-sidebar__storage" aria-label={collapsed ? `Storage: ${loading ? "loading" : error ? "unavailable" : `${formatBytes(totalStorageBytes)} of 1 GB used`}` : undefined}>
+        <NavLink to="/storage" {...hint("Storage")} onClick={closeNavigation} className={({ isActive }) => `vd-sidebar__storage ${isActive ? "vd-sidebar__storage--active" : ""}`} aria-label={collapsed ? `Storage: ${loading ? "loading" : error ? "unavailable" : `${formatBytes(totalStorageBytes)} of 1 GB used`}` : undefined}>
           <div className="vd-sidebar__storage-title"><ShellIcon name="storage" />{!collapsed && <span>Storage</span>}</div>
           {!collapsed && <>
             <div className="vd-sidebar__storage-copy">{loading ? "Loading usage…" : error ? "Usage unavailable" : <><span><strong>{formatBytes(totalStorageBytes)}</strong> of 1 GB used</span><span>{usedPercentage}%</span></>}</div>
             <div className="vd-sidebar__meter" aria-hidden="true"><span style={{ width: `${error || loading ? 0 : usedPercentage}%` }} /></div>
           </>}
-        </Link>
-        <Link to="/profile" {...hint("Account settings")} onClick={closeNavigation} className="vd-nav-link" aria-label={collapsed ? "Account settings" : undefined}><ShellIcon name="settings" />{!collapsed && <span>Account settings</span>}</Link>
+        </NavLink>
+        <NavLink to="/profile" {...hint("Account settings")} onClick={closeNavigation} className={({ isActive }) => `vd-nav-link ${isActive ? "vd-nav-link--active" : ""}`} aria-label={collapsed ? "Account settings" : undefined}>{({ isActive }) => <>{isActive && activeIndicator()}<ShellIcon name="settings" />{!collapsed && <span>Account settings</span>}</>}</NavLink>
       </div>
       {collapsed && tooltip && <span id={tooltipId} role="tooltip" className="vd-sidebar__tooltip" style={{ top: tooltip.top }}>{tooltip.label}</span>}
       <RenameFolderModal isOpen={!!renameTarget} onClose={() => setRenameTarget(null)} folder={renameTarget} onRenameFolder={handleRenameSubmit} />
       <DeleteConfirmModal isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Move Folder to Trash" description="This folder and its contents will move to Trash. You can restore them until they are permanently deleted." itemName={deleteTarget?.name || ""} confirmText="Move to Trash" onConfirm={handleDeleteSubmit} />
-    </aside>
+    </aside></LayoutGroup>
   );
 }
 

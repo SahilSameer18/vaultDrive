@@ -1,0 +1,31 @@
+.vd-select { position: relative; display: inline-flex; min-width: 0; vertical-align: middle; }
+.vd-select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--vd-border); border-radius: 999px; color: var(--vd-text); background: var(--vd-surface); font: 550 12px/1.5 var(--vd-font); cursor: pointer; transition: background-color var(--vd-fast) var(--vd-state), border-color var(--vd-fast) var(--vd-state); }
+.vd-select-trigger:focus-visible { outline: 2px solid var(--vd-focus); outline-offset: 3px; }
+.vd-select-trigger[aria-expanded='true'] { border-color: var(--vd-focus); background: var(--vd-soft); }
+.vd-select-trigger:disabled { opacity: .55; cursor: default; }
+.vd-select-trigger > svg { flex-shrink: 0; color: var(--vd-muted); transition: transform var(--vd-normal) var(--vd-ease); }
+.vd-select-trigger[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.vd-select-trigger__value { display: inline-flex; gap: 6px; min-width: 0; white-space: nowrap; }
+.vd-select-trigger__value > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.vd-select-trigger__prefix { color: var(--vd-muted); }
+.vd-select-popup { position: fixed; z-index: 1200; display: flex; flex-direction: column; padding: 8px; border: 1px solid var(--vd-border); border-radius: 18px; background: var(--vd-raised); color: var(--vd-text); box-shadow: var(--vd-shadow-overlay); transform-origin: top center; }
+.vd-select-popup[data-placement='top'] { transform-origin: bottom center; }
+.vd-select-options { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0; }
+.vd-select-caption { flex-shrink: 0; padding: 9px 11px 11px; color: var(--vd-muted); font-size: 11px; font-weight: 650; line-height: 1.5; }
+.vd-select-option { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 11px; border: 1px solid transparent; border-radius: 11px; font: 500 13px/1.4 var(--vd-font); color: var(--vd-text); cursor: pointer; user-select: none; }
+.vd-select-option + .vd-select-option { margin-top: 3px; }
+.vd-select-option[data-active='true'] { background: var(--vd-soft); border-color: var(--vd-border); }
+.vd-select-option[aria-selected='true'] { color: var(--vd-selected-text); background: var(--vd-selected); }
+.vd-select-option__copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.vd-select-option__label { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.vd-select-option__description { color: var(--vd-muted); font-size: 11px; line-height: 1.5; }
+.vd-select-option__check { flex: 0 0 18px; display: inline-flex; justify-content: flex-end; }
+.vd-select-option__icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--vd-soft); color: var(--vd-accent); flex-shrink: 0; }
+.vd-select-option[data-value='image'] .vd-select-option__icon { background: #e2edf8; color: #386b97; }
+.vd-select-option[data-value='pdf'] .vd-select-option__icon { background: #fbe4e5; color: #a93b44; }
+.vd-select-option[data-value='archive'] .vd-select-option__icon { background: #f9e8d7; color: #966022; }
+.vd-select-option[data-value='audio'] .vd-select-option__icon, .vd-select-option[data-value='video'] .vd-select-option__icon { background: #eee6fb; color: #72509d; }
+.vd-select-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (hover: hover) and (pointer: fine) { .vd-select-trigger:not(:disabled):hover { border-color: var(--vd-control-border); background: var(--vd-soft); } }
+@media (prefers-reduced-motion: reduce) { .vd-select-trigger, .vd-select-trigger > svg { transition: none; } }
+@media (forced-colors: active) { .vd-select-popup, .vd-select-trigger { border: 1px solid ButtonText; } .vd-select-option[data-active='true'] { outline: 1px solid Highlight; } .vd-select-option[aria-selected='true'] { outline: 2px solid Highlight; } }

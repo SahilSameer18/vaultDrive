@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useDialog } from "../../hooks/useDialog";
 import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
 import { Button, IconButton } from "./foundations";
@@ -13,7 +13,7 @@ function DialogFrame({ title, children, onClose, surface }) {
   return (
     <motion.div data-dialog-root className="vd-design vd-dialog-root" initial={{ opacity: reduced ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: reduced ? 1 : 0 }} transition={{ duration: reduced ? 0 : .15 }}>
       <div className="vd-dialog-backdrop" onClick={onClose} />
-      <motion.section {...props} className="vd-surface vd-dialog" data-surface={surface} initial={{ y: reduced ? 0 : 8, scale: reduced ? 1 : .985 }} animate={{ y: 0, scale: 1 }} exit={{ y: reduced ? 0 : 4, scale: reduced ? 1 : .99 }} transition={{ duration: reduced ? 0 : .22, ease }}>
+      <motion.section {...props} className="vd-surface vd-dialog" data-surface={surface} initial={{ transform: reduced ? "none" : "translateY(8px) scale(.985)" }} animate={{ transform: "translateY(0px) scale(1)" }} exit={{ transform: reduced ? "none" : "translateY(4px) scale(.99)" }} transition={{ duration: reduced ? 0 : .22, ease }}>
         {children}
       </motion.section>
     </motion.div>
@@ -28,7 +28,7 @@ export function Dialog({ open, onClose, title, children, surface = "light" }) {
 function MenuBody({ children, id }) {
   const present = useIsPresent();
   const reduced = useReducedMotion();
-  return <motion.div id={id} role="menu" inert={!present} className="vd-menu" initial={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduced ? 1 : 0 }} transition={{ duration: reduced ? 0 : .14, ease }}>{children}</motion.div>;
+  return <motion.div id={id} role="menu" inert={!present} className="vd-menu" initial={{ opacity: reduced ? 1 : 0, transform: reduced ? "none" : "translateY(-4px)" }} animate={{ opacity: 1, transform: "translateY(0px)" }} exit={{ opacity: reduced ? 1 : 0 }} transition={{ duration: reduced ? 0 : .14, ease }}>{children}</motion.div>;
 }
 
 export function Menu({ label, items, onAction }) {
@@ -65,17 +65,18 @@ export function Tooltip({ label, icon }) {
 
 export function Tabs({ label, items }) {
   const [active, setActive] = useState(0);
+  const reduced = useReducedMotion();
   const id = useId();
   const tabs = useRef([]);
   return <div>
-    <div className="vd-tabs" role="tablist" aria-label={label} onKeyDown={(event) => {
+    <LayoutGroup id={id}><div className="vd-tabs" role="tablist" aria-label={label} onKeyDown={(event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (active + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
       setActive(next); tabs.current[next]?.focus();
     }}>
-      {items.map((item, index) => <button key={item.label} ref={(node) => { tabs.current[index] = node; }} type="button" className="vd-tab" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={index === active} tabIndex={index === active ? 0 : -1} onClick={() => setActive(index)}>{item.label}</button>)}
-    </div>
+      {items.map((item, index) => <button key={item.label} ref={(node) => { tabs.current[index] = node; }} type="button" className="vd-tab" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={index === active} tabIndex={index === active ? 0 : -1} onClick={() => setActive(index)}>{index === active && <motion.span className="vd-tab__indicator" layoutId="selected-tab" initial={false} transition={{ duration: reduced || document.documentElement.dataset.motionInput !== "pointer" ? 0 : .18, ease }} />}{item.label}</button>)}
+    </div></LayoutGroup>
     {items.map((item, index) => <div key={item.label} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} hidden={index !== active} tabIndex={0} className="vd-tab-panel">{item.content}</div>)}
   </div>;
 }

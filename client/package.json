@@ -14,7 +14,8 @@
     "test:foundations": "playwright test --config playwright.foundations.config.js",
     "test:landing": "playwright test --config playwright.landing.config.js",
     "test:auth": "playwright test --config playwright.auth.config.js",
-    "test:public": "playwright test --config playwright.public.config.js"
+    "test:public": "playwright test --config playwright.public.config.js",
+    "test:motion": "playwright test --config playwright.motion.config.js"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",

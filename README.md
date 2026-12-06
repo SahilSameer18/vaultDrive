@@ -214,6 +214,12 @@ keyboard-friendly menus/dialogs, and reduced-motion support. The mixed appearanc
 pairs pearl surfaces with charcoal workspace surfaces; there is no theme switch.
 Loading and notification components provide concise status messages without a timed intro.
 
+Navigation uses brief content transitions and a moving desktop navigation indicator.
+The landing page adds a staged headline entrance, section navigation and interactive
+workspace demonstrations. Keyboard navigation stays immediate, and reduced-motion
+preferences disable decorative movement. File filters, sorting and page size use
+custom dropdowns with keyboard navigation, selected states and viewport-aware placement.
+
 The file workspace uses a light header and curved sidebar, pastel folders, and a
 charcoal file list/grid with a details panel. The sidebar can collapse on desktop;
 smaller screens use a labelled navigation drawer. List/grid preference is saved
@@ -232,8 +238,7 @@ continuing to show a loading animation.
 
 For frontend development, run the client with `npm run dev` and open `/__design`
 to inspect the component gallery. It uses sample interactions without an API or
-account and is excluded from production builds. Existing screens retain their
-compatibility styles until their redesign is applied. Font files and their SIL
+account and is excluded from production builds. Font files and their SIL
 OFL licence are included in `client/public/fonts/`.
 
 ### 📜 Landing Page & Policy Pages

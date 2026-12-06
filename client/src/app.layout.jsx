@@ -1,5 +1,6 @@
 import { useDialog } from "./hooks/useDialog";
 import { Suspense, useState, useEffect } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useAuth } from "./context/AuthContext";
 import "./styles/workspace-shell.css";
 import "./styles/management.css";
@@ -11,9 +12,40 @@ import DropzoneOverlay from "./components/file/DropzoneOverlay";
 import { foldersApi } from "./api/folders.api";
 import { useUploads } from "./context/UploadContext";
 
+function MobileNavigationDrawer({ userId, onClose }) {
+  const dialog = useDialog(true, onClose, "Navigation");
+  const reduced = useReducedMotion();
+  return (
+    <motion.div
+      data-dialog-root
+      data-motion-drawer
+      className="vd-shell__drawer-root"
+      initial={{ opacity: reduced ? 1 : 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: reduced ? 1 : 0 }}
+      transition={{ duration: reduced ? 0 : 0.18 }}
+    >
+      <div className="vd-shell__backdrop" onClick={onClose} />
+      <motion.div
+        {...dialog}
+        id="vault-navigation-drawer"
+        className="vd-shell__drawer"
+        initial={{ transform: reduced ? "none" : "translateX(-100%)" }}
+        animate={{ transform: "translateX(0%)" }}
+        exit={{ transform: reduced ? "none" : "translateX(-100%)" }}
+        transition={{ duration: reduced ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <Sidebar key={userId} onCloseMobileMenu={onClose} />
+      </motion.div>
+    </motion.div>
+  );
+}
+
 export default function AppLayout() {
   const { user } = useAuth();
-  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  const [isDesktop, setIsDesktop] = useState(
+    () => window.matchMedia("(min-width: 1024px)").matches,
+  );
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
     const update = () => setIsDesktop(media.matches);
@@ -21,7 +53,6 @@ export default function AppLayout() {
     return () => media.removeEventListener("change", update);
   }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const drawerProps = useDialog(mobileMenuOpen && !isDesktop, () => setMobileMenuOpen(false), "Navigation");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem("vault:sidebar_collapsed") === "true";
@@ -49,8 +80,18 @@ export default function AppLayout() {
   // Keyboard shortcut Ctrl+B or Cmd+B to toggle sidebar on desktop
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (document.querySelector('[role="dialog"][aria-modal="true"]') || e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-      if (window.matchMedia("(min-width: 1024px)").matches && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+      if (
+        document.querySelector('[role="dialog"][aria-modal="true"]') ||
+        e.target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+        )
+      )
+        return;
+      if (
+        window.matchMedia("(min-width: 1024px)").matches &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "b"
+      ) {
         e.preventDefault();
         toggleSidebar();
       }
@@ -67,36 +108,73 @@ export default function AppLayout() {
     const capturedFiles = Array.from(files || []);
     const destinationId = currentFolderId;
     try {
-      const folder = destinationId ? (await foldersApi.getById(destinationId)).data.data.folder : null;
-      const label = folder?.breadcrumbs?.map((entry) => entry.name).join(" / ") || folder?.name || "My files";
+      const folder = destinationId
+        ? (await foldersApi.getById(destinationId)).data.data.folder
+        : null;
+      const label =
+        folder?.breadcrumbs?.map((entry) => entry.name).join(" / ") ||
+        folder?.name ||
+        "My files";
       const result = uploads.admit(capturedFiles, destinationId, label);
       setDropError(result.error || "");
     } catch {
-      setDropError("This upload destination is unavailable. Open a valid folder and try again.");
+      setDropError(
+        "This upload destination is unavailable. Open a valid folder and try again.",
+      );
     }
   };
 
   return (
     <div className="vd-design vd-shell">
-      <a className="vd-shell__skip" href="#vault-main">Skip to files</a>
-      <DropzoneOverlay onFileDropped={handleDroppedFiles} destinationLabel={currentFolderId ? "Current folder" : "My files"} />
-      <div className={`vd-shell__sidebar ${sidebarCollapsed ? "vd-shell__sidebar--collapsed" : ""}`}>
-        {isDesktop && <Sidebar key={user?.id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} />}
+      <a className="vd-shell__skip" href="#vault-main">
+        Skip to files
+      </a>
+      <DropzoneOverlay
+        onFileDropped={handleDroppedFiles}
+        destinationLabel={currentFolderId ? "Current folder" : "My files"}
+      />
+      <div
+        className={`vd-shell__sidebar ${sidebarCollapsed ? "vd-shell__sidebar--collapsed" : ""}`}
+      >
+        {isDesktop && (
+          <Sidebar
+            key={user?.id}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={toggleSidebar}
+          />
+        )}
       </div>
       <div className="vd-shell__workspace">
-        <Topbar key={user?.id} onToggleMobileMenu={() => setMobileMenuOpen((value) => !value)} mobileMenuOpen={mobileMenuOpen} />
+        <Topbar
+          key={user?.id}
+          onToggleMobileMenu={() => setMobileMenuOpen((value) => !value)}
+          mobileMenuOpen={mobileMenuOpen}
+        />
         <main id="vault-main" className="vd-shell__main" tabIndex={-1}>
-          <div className="vd-shell__content">{dropError && <div className="vd-feedback vd-feedback--error" role="alert">{dropError}<button type="button" onClick={() => setDropError("")}>Dismiss</button></div>}<Suspense fallback={<WorkspaceLoading />}><Outlet /></Suspense></div>
+          <div className="vd-shell__content">
+            {dropError && (
+              <div className="vd-feedback vd-feedback--error" role="alert">
+                {dropError}
+                <button type="button" onClick={() => setDropError("")}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <Suspense fallback={<WorkspaceLoading />}>
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
-      {mobileMenuOpen && !isDesktop && (
-        <div data-dialog-root className="vd-shell__drawer-root">
-          <div className="vd-shell__backdrop" onClick={() => setMobileMenuOpen(false)} />
-          <div {...drawerProps} id="vault-navigation-drawer" className="vd-shell__drawer">
-            <Sidebar key={user?.id} onCloseMobileMenu={() => setMobileMenuOpen(false)} />
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileMenuOpen && !isDesktop && (
+          <MobileNavigationDrawer
+            key="navigation-drawer"
+            userId={user?.id}
+            onClose={() => setMobileMenuOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

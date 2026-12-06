@@ -1,0 +1,8 @@
+.vd-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 20px 0 6px; margin-top: 22px; border-top: 1px solid var(--vd-border); color: var(--vd-muted); font: 500 12px/1.6 var(--vd-font); font-variant-numeric: tabular-nums; }
+.vd-pagination p { margin: 0; }
+.vd-pagination strong { color: var(--vd-text); font-weight: 650; }
+.vd-pagination__controls, .vd-pagination__pages { display: flex; align-items: center; gap: 10px; }
+.vd-pagination__controls { flex-wrap: wrap; }
+.vd-pagination__pages > span { padding-inline: 4px; color: var(--vd-text); }
+.vd-pagination__pages .vd-button { font-size: 12px; min-height: 44px; padding-inline: 14px; }
+@media (max-width: 600px) { .vd-pagination { gap: 12px; } .vd-pagination__controls { width: 100%; gap: 8px; } .vd-pagination__pages { margin-left: auto; gap: 6px; } .vd-pagination__pages .vd-button { padding-inline: 11px; } }

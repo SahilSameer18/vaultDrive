@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useAuth } from "../context/AuthContext";
 import Icon from "../components/ui/Icon";
 import SampleWorkspace from "../components/landing/SampleWorkspace";
@@ -40,6 +40,35 @@ function Brand() {
 
 function LandingHeader({ user }) {
   const menuRef = useRef(null);
+  const groupId = useId();
+  const reduced = useReducedMotion();
+  const [active, setActive] = useState("");
+  useEffect(() => {
+    let frame;
+    function update() {
+      let current = "";
+      for (const id of ["workspace", "sharing", "faq"]) {
+        if (
+          document.getElementById(id)?.getBoundingClientRect().top <=
+          window.innerHeight * 0.35
+        )
+          current = id;
+      }
+      setActive(current);
+    }
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    }
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, []);
   useEffect(() => {
     function closeOutside(event) {
       if (!menuRef.current?.contains(event.target))
@@ -51,26 +80,44 @@ function LandingHeader({ user }) {
   function closeMenu() {
     menuRef.current?.removeAttribute("open");
   }
-  const anchors = (
-    <>
-      <a href="#workspace" onClick={closeMenu}>
-        Your workspace
+  const sections = [
+    { id: "workspace", label: "Your workspace" },
+    { id: "sharing", label: "Sharing" },
+    { id: "faq", label: "FAQ" },
+  ];
+  const pointerMotion =
+    !reduced && document.documentElement.dataset.motionInput === "pointer";
+  const anchors = (desktop = false) =>
+    sections.map((section) => (
+      <a
+        key={section.id}
+        href={`#${section.id}`}
+        aria-current={active === section.id ? "location" : undefined}
+        onClick={closeMenu}
+      >
+        {section.label}
+        {desktop && active === section.id && (
+          <motion.span
+            className="lp-nav-indicator"
+            layoutId="active-section"
+            initial={false}
+            transition={{
+              duration: pointerMotion ? 0.2 : 0,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+          />
+        )}
       </a>
-      <a href="#sharing" onClick={closeMenu}>
-        Sharing
-      </a>
-      <a href="#faq" onClick={closeMenu}>
-        FAQ
-      </a>
-    </>
-  );
+    ));
   return (
     <header className="lp-header">
       <div className="lp-header-inner">
         <Brand />
-        <nav className="lp-desktop-nav" aria-label="Page sections">
-          {anchors}
-        </nav>
+        <LayoutGroup id={groupId}>
+          <nav className="lp-desktop-nav" aria-label="Page sections">
+            {anchors(true)}
+          </nav>
+        </LayoutGroup>
         <div className="lp-header-actions">
           {!user && (
             <Link className="lp-signin" to="/login">
@@ -98,7 +145,7 @@ function LandingHeader({ user }) {
             <Icon name="list" size={21} />
           </summary>
           <nav aria-label="Mobile page sections">
-            {anchors}
+            {anchors()}
             {!user && (
               <Link to="/login" onClick={closeMenu}>
                 Sign in
@@ -141,7 +188,16 @@ function Organization({ reduced }) {
             key={folder.name}
             className={`lp-tree-row lp-tree-row--${folder.depth}`}
             initial={false}
-            whileInView={reduced ? undefined : { x: [-(index * 3 + 5), 0] }}
+            whileInView={
+              reduced
+                ? undefined
+                : {
+                    transform: [
+                      `translateX(-${index * 5 + 15}px)`,
+                      "translateX(0px)",
+                    ],
+                  }
+            }
             viewport={{ once: true, amount: 0.8 }}
             transition={{ duration: 0.4, delay: index * 0.055 }}
           >
@@ -167,6 +223,7 @@ function Organization({ reduced }) {
 
 function SharingStory() {
   const [mode, setMode] = useState("account");
+  const reduced = useReducedMotion();
   return (
     <section
       id="sharing"
@@ -190,10 +247,27 @@ function SharingStory() {
           Downloaded copies remain.
         </p>
       </div>
-      <div className="lp-share-example" aria-label="Sample sharing options">
+      <motion.div
+        className="lp-share-example"
+        aria-label="Sample sharing options"
+        initial={false}
+        whileInView={
+          reduced
+            ? undefined
+            : {
+                transform: [
+                  "translateY(24px) rotate(1deg)",
+                  "translateY(0px) rotate(0deg)",
+                ],
+              }
+        }
+        viewport={{ once: true, amount: 0.35 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+      >
         <div className="lp-example-label">Example sharing options</div>
         <div
           className="lp-segment"
+          data-mode={mode}
           role="group"
           aria-label="Example sharing method"
         >
@@ -237,7 +311,7 @@ function SharingStory() {
             ? "In your vault, grant access to an account and remove it whenever you need to."
             : "In your vault, create a link people can open without signing in. Revoke it to stop future access."}
         </p>
-      </div>
+      </motion.div>
     </section>
   );
 }
@@ -303,14 +377,21 @@ export default function LandingPage() {
       </a>
       <LandingHeader user={user} />
       <main id="landing-main" tabIndex={-1}>
-        <section className="lp-hero" aria-labelledby="hero-title">
+        <section
+          className={`lp-hero ${artEntering ? "lp-hero--introduced" : ""}`}
+          aria-labelledby="hero-title"
+        >
           <div className="lp-hero-copy">
             <h1 id="hero-title">
-              Your files,
-              <br />
-              thoughtfully
-              <br />
-              organized.
+              <span className="lp-hero-line">
+                <span>Your files,</span>
+              </span>
+              <span className="lp-hero-line">
+                <span>thoughtfully</span>
+              </span>
+              <span className="lp-hero-line">
+                <span>organized.</span>
+              </span>
             </h1>
             <p>
               A clear home for your documents, ideas,
@@ -342,7 +423,9 @@ export default function LandingPage() {
                 height="1024"
                 fetchPriority="high"
                 alt=""
-                className={artEntering && !reduced ? "lp-hero-image--enter" : undefined}
+                className={
+                  artEntering && !reduced ? "lp-hero-image--enter" : undefined
+                }
                 onLoad={() => {
                   if (!heroEntrancePlayed) {
                     heroEntrancePlayed = true;

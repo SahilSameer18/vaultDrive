@@ -1,0 +1,51 @@
+/* One motion grammar, using the foundation's duration/easing tokens. */
+html[data-motion-input='pointer'] { scroll-behavior: smooth; }
+.vd-design :is(.vd-button, .vd-icon-button, .vd-public-button) { transition: transform var(--vd-fast) var(--vd-ease), background-color var(--vd-fast) var(--vd-state), border-color var(--vd-fast) var(--vd-state), box-shadow var(--vd-normal) var(--vd-state); }
+html[data-motion-input='pointer'] .vd-design :is(.vd-button, .vd-icon-button, .lp-button, .vd-public-button):active:not(:disabled) { transform: scale(.98); }
+.vd-tab { position: relative; isolation: isolate; }
+.vd-tab__indicator { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--vd-selected); }
+.vd-tab[aria-selected='true']:has(.vd-tab__indicator) { background: transparent; }
+.vd-tab-panel:not([hidden]) { transition: opacity var(--vd-normal) var(--vd-ease); }
+@starting-style { html[data-motion-input='pointer'] .vd-tab-panel:not([hidden]) { opacity: .7; } }
+.vd-design :is(.vd-menu, .vd-topbar__profile-menu, .vd-notifications__panel) { transform-origin: top right; }
+.vd-shell__drawer-root[data-motion-drawer] :is(.vd-shell__drawer, .vd-shell__backdrop) { animation: none; }
+.lp-desktop-nav > a { position: relative; padding-inline: 4px; }
+.lp-nav-indicator { position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2px; background: var(--lp-purple); border-radius: 99px; }
+.lp-desktop-nav > a::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2px; background: var(--lp-purple); transform: scaleX(0); transform-origin: left; transition: transform var(--vd-normal) var(--vd-ease); }
+.lp-desktop-nav > a[aria-current='location']::after { display: none; }
+.lp-mobile-menu[open] nav { transform-origin: top right; animation: vd-public-menu-enter var(--vd-panel-duration) var(--vd-ease); }
+@keyframes vd-public-menu-enter { from { opacity: .4; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+.lp-hero-line { display: block; overflow: clip; padding-bottom: .08em; margin-bottom: -.08em; }
+.lp-hero-line > span { display: block; }
+.lp-hero--introduced .lp-hero-line > span { animation: vd-headline-enter 640ms var(--vd-ease) both; }
+.lp-hero--introduced .lp-hero-line:nth-child(2) > span { animation-delay: 70ms; }
+.lp-hero--introduced .lp-hero-line:nth-child(3) > span { animation-delay: 140ms; }
+.lp-hero--introduced .lp-hero-actions { animation: vd-hero-actions 480ms var(--vd-ease) 180ms both; }
+@keyframes vd-headline-enter { from { transform: translateY(35%); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes vd-hero-actions { from { transform: translateY(10px); opacity: .6; } to { transform: none; opacity: 1; } }
+.lp-segment { position: relative; isolation: isolate; }
+.lp-segment::before { content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 99px; background: var(--lp-paper); box-shadow: 0 2px 5px rgb(32 33 43 / .07); transform: translateX(0); transition: transform 240ms var(--vd-ease); }
+.lp-segment[data-mode='account']::before { transform: translateX(calc(100% + 4px)); }
+.lp-page .lp-segment button[aria-pressed='true'] { background: transparent; box-shadow: none; }
+@supports (interpolate-size: allow-keywords) {
+  .lp-faq details { interpolate-size: allow-keywords; }
+  .lp-faq details::details-content { block-size: 0; overflow: clip; transition: block-size 240ms var(--vd-ease), content-visibility 240ms allow-discrete; }
+  .lp-faq details[open]::details-content { block-size: auto; }
+}
+@supports (animation-timeline: view()) {
+  @media (min-width: 851px) and (prefers-reduced-motion: no-preference) {
+    .lp-hero-art { animation: vd-art-depth linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+    @keyframes vd-art-depth { from { transform: translateY(0); } to { transform: translateY(40px); } }
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .lp-desktop-nav > a:hover::after { transform: scaleX(1); }
+  .vd-design :is(.vd-button, .vd-public-button):not(.vd-icon-button):hover:not(:disabled) { transform: translateY(-1px); }
+  .lp-page .lp-button--primary:hover { transform: translateY(-2px); }
+}
+html:not([data-motion-input='pointer']) :is(.vd-tab-panel, .lp-segment::before, .lp-mobile-menu nav) { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion-input] { scroll-behavior: auto; }
+  .vd-design :is(.vd-button, .vd-icon-button, .vd-public-button, .lp-button):is(:hover, :active) { transform: none !important; }
+  .lp-hero--introduced :is(.lp-hero-line > span, .lp-hero-actions), .lp-mobile-menu[open] nav, .lp-hero-art { animation: none !important; transform: none !important; }
+}

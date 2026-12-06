@@ -1,6 +1,6 @@
 # VaultDrive UI redesign — implementation phases
 
-Status: **Phase 1 complete and verified. Phase 2 implemented with brief checks; full browser/regression review deferred to Phase6. Phase 3 implemented with scoped checks; Phases 4–6 not started**. Updated December 4, 2026.
+Status: **All six redesign phases are implemented and locally verified.** Updated December 6, 2026. See [the final verification record](design/PHASE_6_VERIFICATION.md) for actual coverage and deployment limits.
 
 [Master design specification](../design-brief.md) is the visual and behavioral authority. Its exact typography, mixed-surface roles, structures, states and motion catalogue apply throughout. Selected pictures are in [design/references](design/references/). This roadmap does not authorize a commit, push, deployment or database migration now.
 
@@ -209,7 +209,7 @@ Local test success does not prove hosted CI, production migration, Google sign-i
 | Phase 3 features and uploads | Implemented; [handoff](design/PHASE_3_IMPLEMENTATION.md). Configured favourites migration record confirmed; approved legacy storage rollout completed |
 | Phase 4 management screens | Complete; [verification](design/PHASE_4_VERIFICATION.md) |
 | Phase 5 public redesign | Complete: landing, auth, public sharing, Terms, Privacy and 404; [completion record](design/PHASE_5_COMPLETION.md) |
-| Phase 6 final handoff | Next; not started |
+| Phase 6 final handoff | Complete; [verification and evidence](design/PHASE_6_VERIFICATION.md) |
 | Favourite schema migration | Added and checked in disposable PostgreSQL; configured database already records this migration |
 | Deployed production changes | Not performed |
 | Commits / pushes / deployment | Not performed |
@@ -246,3 +246,7 @@ The user then authorized both auth pages. Sign-in and registration now use the a
 ## Phase 5 completion
 
 The user subsequently authorized all remaining Phase 5 work. Public sharing, Terms, Privacy and 404 now match the approved system. All Phase 5 pages are implemented. [The completion record](design/PHASE_5_COMPLETION.md) contains actual checks, screenshots and limits. The legal text and dates were preserved. Phase 6 remains the separate final whole-site review; it has not started.
+
+## Phase 6 completion — December 6, 2026
+
+All six phases are implemented and locally verified. The final motion, dropdown, integration and evidence record is in [Phase 6 verification](design/PHASE_6_VERIFICATION.md). Earlier entries above describe the historical state at each handoff. No commit, push or deployment was performed.

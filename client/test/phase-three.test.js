@@ -156,7 +156,7 @@ test('permission failures are shown as errors rather than a successful empty acc
 
 test('one-page results still expose the page-size control and backend string errors stay readable', async () => {
   await mount(React.createElement(modules.pagination.default,{page:1,limit:100,totalCount:20,totalPages:1,onPageChange:()=>{},onLimitChange:()=>{}}));
-  assert.ok(document.querySelector('select[aria-label="Files per page"]'));
+  assert.ok(document.querySelector('[role="combobox"][aria-label="Files per page"]'));
   assert.equal(modules.errors.apiErrorMessage({response:{data:{errors:['email: Invalid email']}}}),'email: Invalid email');
 });
 

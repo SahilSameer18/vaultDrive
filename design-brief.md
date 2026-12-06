@@ -710,3 +710,7 @@ The user subsequently authorized both sign-in and registration. They now share t
 ## Phase 5 complete — December 6, 2026
 
 Following authorization to finish Phase 5, public file sharing, Terms, Privacy and 404 are implemented with the approved fixed mixed surfaces. Sharing has safe inline previews, full view, anonymous downloads, local skeletons/retry, and accurate unavailable states. Legal pages preserve existing wording/dates and provide native section links with current-section tracking. [The completion record](docs/design/PHASE_5_COMPLETION.md) records actual checks, independent rendered review and limitations. All Phase 5 pages are now complete; Phase 6 is next and is not started. No commit, push or deployment was performed by the agent.
+
+## Phase 6 complete — December 6, 2026
+
+The final implementation adds staged public-page entrances, moving desktop navigation indicators, brief pointer route transitions, immediate keyboard navigation, interruptible mobile drawers and custom viewport-aware filter/sort/page-size dropdowns. Existing Motion and native scrolling are retained, with reduced-motion alternatives. [The final verification record](docs/design/PHASE_6_VERIFICATION.md) records actual tests, rendered evidence and release limits. All six redesign phases are implemented and locally verified; earlier completion entries describe historical handoffs.

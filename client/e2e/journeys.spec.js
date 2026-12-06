@@ -86,7 +86,36 @@ async function navigate(page, path, label, info) {
   if (info.project.name === "mobile") await page.getByRole("button", { name: "Toggle Navigation Menu" }).click();
   await page.locator(`.vd-sidebar a[href="${path}"]`).first().click();
   await expect(page.getByRole("heading", { name: label, exact: true }).first()).toBeVisible();
+  if (info.project.name === "mobile") await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toHaveCount(0);
 }
+
+test("navigation motion keeps active state, dialogs and keyboard access stable", async ({ page }, info) => {
+  await register(page, info);
+  await navigate(page, "/favourites", "Favourites", info);
+  if (info.project.name === "mobile") await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toHaveCount(0);
+  if (info.project.name === "desktop") {
+    await expect(page.locator(".vd-nav-link__indicator")).toHaveCount(1);
+    await expect(page.locator(".vd-nav-link__indicator").locator("..")).toHaveAttribute("href", "/favourites");
+    await page.locator('.vd-sidebar a[href="/recent"]').click();
+    await page.locator('.vd-sidebar a[href="/trash"]').click();
+    await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
+    await expect(page.locator(".vd-nav-link__indicator")).toHaveCount(1);
+    await expect(page.locator(".vd-nav-link__indicator").locator("..")).toHaveAttribute("href", "/trash");
+    await page.locator('.vd-sidebar a[href="/storage"]').focus();
+    await page.locator('.vd-sidebar a[href="/storage"]').press("Enter");
+    await expect(page.getByRole("heading", { name: "Storage", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.dataset.motionInput)).toBe("keyboard");
+  }
+  await navigate(page, "/dashboard", "My files", info);
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create folder", exact: true });
+  await expect(dialog).toBeVisible();
+  const bounds = await dialog.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0); expect(bounds.y).toBeGreaterThanOrEqual(0);
+  await dialog.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New folder", exact: true })).toBeFocused();
+});
 async function upload(page, name = "journey.txt") {
   await page.getByRole("button", { name: "Upload files", exact: true }).first().click();
   const chooser = page.getByRole("dialog", { name: "Upload files", exact: true });
@@ -94,6 +123,44 @@ async function upload(page, name = "journey.txt") {
   await chooser.getByRole("button", { name: "Start upload", exact: true }).click();
   await expect(chooser).toBeHidden();
 }
+
+test("custom dropdowns support keyboard selection, dismissal and narrow screens", async ({ page }, info) => {
+  await register(page, info);
+  const type = page.getByRole("combobox", { name: "Filter files by type", exact: true });
+  await type.focus();
+  await type.press("ArrowDown");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await type.press("p");
+  await type.press("Enter");
+  await expect(type).toContainText("PDFs");
+  await expect(type).toBeFocused();
+  await type.click();
+  await expect(page.getByRole("option", { name: "PDFs", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".vd-select-popup")).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: `../docs/design/phase-6/dropdown-${info.project.name}.png` });
+  const violations = await new AxeBuilder({ page }).include(".vd-select-popup").analyze();
+  expect(violations.violations).toEqual([]);
+  await type.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(type).toBeFocused();
+  await type.press("End");
+  await type.press("Enter");
+  await expect(type).toContainText("Other files");
+  await type.press("Home");
+  await type.press("Enter");
+  await expect(type).toContainText("Any");
+  await type.click();
+  await page.getByRole("heading", { name: "My files", exact: true }).click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await type.click();
+  const bounds = await page.locator(".vd-select-popup").boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  await type.press("Tab");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await noOverflow(page);
+});
 async function minimize(page) {
   const button = page.getByRole("button", { name: "Minimize uploads", exact: true });
   if (await button.isVisible()) await button.click();
@@ -130,7 +197,8 @@ test("files, persistent uploads, favourites, filters, preview, public sharing an
   await expect(row.getByRole("button", { name: "Remove journey.txt from favourites", exact: true })).toHaveAttribute("aria-pressed", "true");
   await navigate(page, "/favourites", "Favourites", info);
   await expect(row).toBeVisible();
-  await page.getByRole("combobox", { name: "Filter files by type", exact: true }).selectOption("pdf");
+  await page.getByRole("combobox", { name: "Filter files by type", exact: true }).click();
+  await page.getByRole("option", { name: "PDFs", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No files found", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear all", exact: true }).click();
   await expect(row).toBeVisible();
@@ -292,7 +360,7 @@ test("request errors, reserved quota, sign-out confirmation and public routes", 
   const largeRequest = page.waitForRequest(request => request.url().includes("/api/v1/files?") && new URL(request.url()).searchParams.get("minSize") === "10485761");
   await page.getByRole("link", { name: "View large files" }).click();
   const largeUrl = new URL((await largeRequest).url()); expect(largeUrl.searchParams.has("folderId")).toBe(false); expect(largeUrl.searchParams.get("sortBy")).toBe("size");
-  await expect(page.getByRole("combobox", { name: "Filter files by size", exact: true })).toHaveValue("large");
+  await expect(page.getByRole("combobox", { name: "Filter files by size", exact: true })).toContainText("Over 10 MB");
   await navigate(page, "/storage", "Storage", info);
   for (let i = 0; i < 10; i++) expect((await context.request.post(`${api}/files/sign-upload`, { headers: origin, data: { filename: `reserved-${i}.txt`, mimeType: "text/plain", size: 104857600 } })).ok()).toBe(true);
   expect((await context.request.post(`${api}/files/sign-upload`, { headers: origin, data: { filename: "last-reservation.txt", mimeType: "text/plain", size: 25165824 } })).ok()).toBe(true);

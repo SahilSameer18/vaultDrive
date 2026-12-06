@@ -3,6 +3,7 @@ import RequestError from "../../components/ui/RequestError";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, IconButton } from "../ui/foundations";
+import Select from "../ui/Select";
 import { EmptyState } from "../ui/feedback";
 import WorkspaceItem from "./WorkspaceItem";
 import FileFilters from "./FileFilters.jsx";
@@ -345,9 +346,7 @@ export default function VaultExplorer({ folderId = null, favourite = false }) {
         <div className="vd-explorer-actions">
           <Button icon="upload" disabled={!!folderId && (foldersLoading || !!foldersError)} onClick={() => setIsUploadOpen(true)}>Upload files</Button>
           <Button variant="secondary" icon="folder" disabled={!!folderId && (foldersLoading || !!foldersError)} onClick={() => setIsFolderOpen(true)}>New folder</Button>
-          <label className="vd-workspace-sort"><span className="sr-only">Sort files</span><select aria-label="Sort files" value={`${sortBy}:${sortOrder}`} onChange={(event) => { const [by, order] = event.target.value.split(":"); setSortBy(by); setSortOrder(order); }}>
-            <option value="createdAt:desc">Newest uploads</option><option value="createdAt:asc">Oldest uploads</option><option value="name:asc">Name A–Z</option><option value="name:desc">Name Z–A</option><option value="size:desc">Largest first</option><option value="size:asc">Smallest first</option>
-          </select></label>
+          <Select label="Sort files" caption="Sort by" value={`${sortBy}:${sortOrder}`} onChange={selected => { const [by, order] = selected.split(":"); setSortBy(by); setSortOrder(order); }} options={[{ value: "createdAt:desc", label: "Newest uploads" }, { value: "createdAt:asc", label: "Oldest uploads" }, { value: "name:asc", label: "Name A–Z" }, { value: "name:desc", label: "Name Z–A" }, { value: "size:desc", label: "Largest first" }, { value: "size:asc", label: "Smallest first" }]} />
           <div className="vd-view-switch" role="group" aria-label="File view">
             <IconButton label="Grid view" icon="grid" aria-pressed={viewMode === "grid"} onClick={() => changeView("grid")} />
             <IconButton label="List view" icon="list" aria-pressed={viewMode === "list"} onClick={() => changeView("list")} />

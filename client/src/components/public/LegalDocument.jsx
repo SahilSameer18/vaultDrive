@@ -27,14 +27,14 @@ export default function LegalDocument({ title, updated, sections, related, child
 
   useEffect(() => {
     let frame;
-    function followHash() {
+    function followHash(event) {
       const id = window.location.hash.slice(1);
       if (!sections.some(section => section.id === id)) return;
       setActive(id);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const target = document.getElementById(id);
-        target?.scrollIntoView({ block: "start", behavior: "instant" });
+        if (!event) target?.scrollIntoView({ block: "start", behavior: "instant" });
         target?.focus({ preventScroll: true });
       });
     }
