@@ -380,5 +380,18 @@ test("request errors, reserved quota, sign-out confirmation and public routes", 
   await expect(page).toHaveURL(/\/login$/);
   await page.locator("#login-identifier").fill(owner.email); await page.locator("#login-password").fill(password); await page.locator("#login-submit").click();
   await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
-  for (const path of ["/", "/terms", "/privacy", "/missing-page"]) { await page.goto(path); await expect(page.locator("body")).not.toBeEmpty(); expect(await page.locator("h1").count()).toBeGreaterThan(0); }
+  // Model a cold CI visit: a non-empty Suspense fallback is not route readiness.
+  await page.route(/\/assets\/(?:TermsPage|PrivacyPage|NotFoundPage)-[^/]+\.js(?:\?.*)?$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    await route.continue();
+  });
+  for (const [path, heading] of [
+    ["/", /Your files,.*organized\./],
+    ["/terms", "Terms of Service"],
+    ["/privacy", "Privacy Policy"],
+    ["/missing-page", "Page not found."],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: heading, exact: true }), `${path} renders its page heading`).toBeVisible();
+  }
 });

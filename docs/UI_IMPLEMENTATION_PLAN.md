@@ -2,6 +2,8 @@
 
 Status: **All six redesign phases are implemented and locally verified.** Updated December 6, 2026. See [the final verification record](design/PHASE_6_VERIFICATION.md) for actual coverage and deployment limits.
 
+The proposed next quality pass is documented separately in [the product quality improvement plan](PRODUCT_QUALITY_PLAN.md). Its stages A–F are planning only; they do not reopen the completed redesign phases or authorize implementation/deployment.
+
 [Master design specification](../design-brief.md) is the visual and behavioral authority. Its exact typography, mixed-surface roles, structures, states and motion catalogue apply throughout. Selected pictures are in [design/references](design/references/). This roadmap does not authorize a commit, push, deployment or database migration now.
 
 ## Scope and order
