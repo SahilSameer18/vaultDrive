@@ -207,7 +207,8 @@ Local test success does not prove hosted CI, production migration, Google sign-i
 | Phase 1 foundations | Complete; [verification](design/PHASE_1_VERIFICATION.md) |
 | Phase 2 file workspace | Implemented; [handoff](design/PHASE_2_IMPLEMENTATION.md). Comprehensive verification deferred to Phase6 at user request |
 | Phase 3 features and uploads | Implemented; [handoff](design/PHASE_3_IMPLEMENTATION.md). Configured favourites migration record confirmed; approved legacy storage rollout completed |
-| Application phases4–6 | Not started |
+| Phase 4 management screens | Complete; [verification](design/PHASE_4_VERIFICATION.md) |
+| Phase 5 public redesign / Phase 6 final handoff | Not started |
 | Favourite schema migration | Added and checked in disposable PostgreSQL; configured database already records this migration |
 | Deployed production changes | Not performed |
 | Commits / pushes / deployment | Not performed |
@@ -223,8 +224,12 @@ The shell, explorer, selection/details, preview, breadcrumbs and affected create
 
 ## Phase 3 implementation handoff
 
-Owned file/folder favourites, server-side file filters and a single account-bound persistent upload queue are implemented. Read [the Phase3 handoff](design/PHASE_3_IMPLEMENTATION.md) for exact coverage, scoped results and the database rollout step. Migration `20261204000100_favourites` passed in disposable PostgreSQL; the configured database was subsequently confirmed to already record this migration. The Windows filter-component/helper import collision reported during implementation is fixed. Phase4 has not started; full regression and visual review remain in Phase6.
+Owned file/folder favourites, server-side file filters and a single account-bound persistent upload queue are implemented. Read [the Phase3 handoff](design/PHASE_3_IMPLEMENTATION.md) for exact coverage, scoped results and the database rollout step. Migration `20261204000100_favourites` passed in disposable PostgreSQL; the configured database was subsequently confirmed to already record this migration. The Windows filter-component/helper import collision reported during implementation is fixed. At the Phase3 handoff Phase4 had not started. Phase4 and the requested integration checks are now recorded below.
 
 ### Approved legacy storage rollout
 
 During Phase3 the user reported unavailable old-file previews and approved updating all60 legacy assets. The Cloudinary helper was corrected for nested SDK errors; all60 provider assets/database delivery records were converted from upload to authenticated delivery.59 remain active and1 remains in Trash. This is an explicitly approved live storage/data operation, not an application deployment. Full functional/browser review remains deferred.
+
+## Phase 4 completion
+
+Management screens, sharing, account settings and notifications are implemented. At the user's request, full integration verification was performed now rather than waiting for Phase 6. See [Phase 4 verification and screenshots](design/PHASE_4_VERIFICATION.md) for actual results and limits. Phase 5 public-page redesign is not started; Phase 6 still owns the final review after that redesign. README describes current product behavior; the interview guide remains unchanged.

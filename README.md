@@ -117,6 +117,13 @@ follow search and favourite scope; file type/date/size/access filters do not hid
 - **Page Consistency**: Changing page size or sorting returns to page one. Refreshing after deletion moves an out-of-range page to the last available page; the page-size control stays available for single-page results.
 - **UI Controls**: Items-per-page selector (`10`, `20`, `50`, `100`), page navigation buttons, and a page-size selector that remains available when results fit on one page.
 
+### Workspace Management
+
+- **Sharing**: Manage public links and account access independently. Shared with me provides preview and download; Shared by me provides access management. Recent uploads lists your newest uploads across folders.
+- **Trash**: Browse deleted folders, restore items, or confirm permanent deletion. Failed storage cleanup stays visible and can be retried; items awaiting deletion cannot be restored.
+- **Storage**: See retained files, Trash, upload reservations and profile assets against your quota. View large files searches across your vault; incomplete usage breakdowns are labelled.
+- **Account settings**: Update your username, upload or remove an avatar, and change or set a password. Notifications support unread states, retry and mark-as-read controls.
+
 ### 🔐 Authentication & Session Management
 - **Dual-Token System with Indexed Lookup**: 15-minute access tokens and 7-day refresh tokens delivered through HttpOnly cookies. PostgreSQL stores a SHA-256 hash of each complete refresh token; legacy bcrypt hashes upgrade on rotation.
 - **Indexed Token Resolution**: JWT payload embeds a unique `tokenId`, enabling direct primary-key database lookups on `/auth/refresh` and `/auth/logout` to avoid scanning every active session.
@@ -340,6 +347,8 @@ GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
 VITE_API_URL="http://localhost:3000/api/v1"
 VITE_GOOGLE_CLIENT_ID="your-google-client-id.apps.googleusercontent.com"
 ```
+
+You can put local frontend overrides in the ignored `client/.env.local`. Use the same public Google client ID as the backend and configure its authorized browser origin in Google Cloud. Restart Vite after changing environment values. If the Google client ID is missing or invalid, email sign-in remains available and the Google button is hidden. Never put a Google client secret in frontend environment variables.
 
 ### 3. Database Migration
 
