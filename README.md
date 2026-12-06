@@ -86,6 +86,12 @@ flowchart TD
 
 ## ✨ Features
 
+### Public workspace preview
+
+The landing page introduces VaultDrive with a pearl and charcoal layout, self-hosted Manrope and responsive folder artwork. Visitors can filter example folders, inspect sample files, compare sharing options and try a restore example before registering. These demonstrations run locally and never upload files or change account data. Signed-in visitors can open My files directly. Keyboard navigation and reduced-motion alternatives are supported.
+
+Public share links open a matching file page with an inline preview, full preview and download without sign-in. Text previews are limited to 10 KB and rendered as text; unsupported formats offer download. Loading failures can be retried, and revoked links show an unavailable state. Terms and Privacy use readable layouts with section navigation; missing pages provide a clear route home.
+
 ### 🗑️ Soft Delete & Trash Recovery
 - **Recursive Soft Delete**: Deleting a folder marks its active descendants in one transaction with a shared deletion batch. Items already in Trash keep their original deletion history.
 - **Hierarchical View**: The `/trash` route lists top-level trashed items. Nested files and subfolders remain grouped inside their parent folder card.
@@ -125,6 +131,7 @@ follow search and favourite scope; file type/date/size/access filters do not hid
 - **Account settings**: Update your username, upload or remove an avatar, and change or set a password. Notifications support unread states, retry and mark-as-read controls.
 
 ### 🔐 Authentication & Session Management
+- **Responsive Sign-in and Registration**: Shared pearl forms and charcoal artwork, clear field placeholders, password visibility, inline validation and distinct connection errors. Forms support autofill/password managers; registration accepts an optional `?email=` prefill. Google uses its official outlined button when configured.
 - **Dual-Token System with Indexed Lookup**: 15-minute access tokens and 7-day refresh tokens delivered through HttpOnly cookies. PostgreSQL stores a SHA-256 hash of each complete refresh token; legacy bcrypt hashes upgrade on rotation.
 - **Indexed Token Resolution**: JWT payload embeds a unique `tokenId`, enabling direct primary-key database lookups on `/auth/refresh` and `/auth/logout` to avoid scanning every active session.
 - **Google OAuth 2.0**: ID token verification via `google-auth-library` with relational `OAuthAccount` schema. Matching emails are never automatically merged into an existing account.

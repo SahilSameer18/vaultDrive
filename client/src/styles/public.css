@@ -1,0 +1,105 @@
+.vd-public {
+  --public-pearl: #eeedeb;
+  --public-paper: #fff;
+  --public-ink: #20212b;
+  --public-muted: #60616b;
+  --public-charcoal: #242630;
+  --public-purple: #6750cf;
+  --public-purple-hover: #5740b9;
+  --public-line: #d5d2da;
+  --public-lavender: #e5def5;
+  --vd-surface: var(--public-paper);
+  --vd-soft: #f5f3f8;
+  --vd-raised: #fff;
+  --vd-text: var(--public-ink);
+  --vd-muted: var(--public-muted);
+  --vd-border: var(--public-line);
+  --vd-action: var(--public-purple);
+  --vd-action-text: #fff;
+  --vd-action-hover: var(--public-purple-hover);
+  --vd-accent: var(--public-purple);
+  --vd-focus: var(--public-purple);
+  --vd-selected: var(--public-lavender);
+  --vd-selected-text: #402b73;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  padding: 0 clamp(16px, 3vw, 48px);
+  color-scheme: light;
+  background: var(--public-pearl);
+  color: var(--public-ink);
+  isolation: isolate;
+}
+.vd-public > main, .vd-public-header, .vd-public-footer { width: 100%; max-width: 1536px; margin-inline: auto; }
+.vd-public > main { flex: 1; }
+.vd-public a { color: var(--public-purple); text-underline-offset: .2em; }
+.vd-public a:focus-visible, .vd-public button:focus-visible, .vd-public summary:focus-visible { outline: 3px solid var(--public-purple); outline-offset: 4px; }
+.vd-public #public-main:focus { outline: none; }
+.vd-public-header { display: flex; align-items: center; gap: 28px; min-height: 82px; padding: 14px 24px; background: var(--public-paper); border: 1px solid rgb(32 33 43 / .06); border-top: 0; border-radius: 0 0 20px 20px; }
+.vd-public .vd-public-brand { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; flex-shrink: 0; font-size: 23px; line-height: 1; font-weight: 800; letter-spacing: -.055em; color: var(--public-ink); text-decoration: none; }
+.vd-public-brand > svg { color: var(--public-purple); flex-shrink: 0; }
+.vd-public-header__explore { display: flex; justify-content: center; align-items: center; flex: 1; gap: 35px; }
+.vd-public-header nav a:not(.vd-public-button) { display: inline-flex; align-items: center; min-height: 44px; color: var(--public-ink); text-decoration: none; font-size: 13px; font-weight: 650; }
+.vd-public-header nav a:not(.vd-public-button):hover { color: var(--public-purple); }
+.vd-public-header__account { display: flex; align-items: center; gap: 22px; margin-left: auto; }
+.vd-public .vd-public-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 12px 22px; border: 1px solid transparent; border-radius: 999px; font: 650 13px/1.5 var(--vd-font); background: var(--public-purple); color: #fff; text-decoration: none; transition: background-color 160ms, box-shadow 160ms; }
+.vd-public .vd-public-button:hover { background: var(--public-purple-hover); box-shadow: 0 4px 12px rgb(103 80 207 / .15); }
+.vd-public .vd-public-button--secondary { border-color: var(--public-line); color: var(--public-ink); background: var(--public-paper); }
+.vd-public .vd-public-button--secondary:hover { background: #f6f3fc; box-shadow: none; }
+.vd-public-footer { display: flex; align-items: center; gap: 36px; padding: 30px 8px; }
+.vd-public-footer .vd-public-brand { font-size: 20px; }
+.vd-public-footer .vd-public-brand > svg { width: 25px; }
+.vd-public-footer nav { display: flex; flex-wrap: wrap; gap: 24px; }
+.vd-public-footer nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--public-ink); font-size: 12px; text-decoration: none; }
+.vd-public-footer nav a:hover { color: var(--public-purple); }
+.vd-public-footer p { margin: 0 0 0 auto; color: var(--public-muted); font-size: 12px; }
+.vd-public-skip { position: fixed; left: 20px; top: 8px; z-index: 100; padding: 12px 20px; border-radius: 999px; background: var(--public-paper); transform: translateY(-160%); }
+.vd-public-skip:focus { transform: none; }
+.vd-public-404 { display: grid; grid-template-columns: .85fr 1.15fr; align-items: center; gap: 70px; padding: 80px clamp(24px, 6vw, 100px); }
+.vd-public-404__art { position: relative; display: grid; place-items: center; aspect-ratio: 1.15; max-width: 440px; width: 100%; margin-inline: auto; border-radius: 32px; background: #e4dff0; }
+.vd-public-404__art::before { content: ''; position: absolute; inset: 28px 20px 23px 30px; background: #f9f7fd; border: 1px solid #d2c9e3; border-radius: 25px; transform: rotate(-8deg); }
+.vd-public-404__folder { position: relative; display: grid; justify-items: center; gap: 10px; color: #746096; }
+.vd-public-404__folder > svg { width: clamp(85px, 12vw, 160px); height: auto; fill: #d8c9f0; }
+.vd-public-404__folder span { font-size: 15px; font-weight: 650; letter-spacing: .02em; }
+.vd-public-404 h1 { margin: 0; font-size: clamp(36px, 4.6vw, 68px); line-height: 1.08; font-weight: 800; letter-spacing: -.055em; }
+.vd-public-404__copy > p { margin: 22px 0 0; max-width: 38ch; color: var(--public-muted); font-size: 17px; line-height: 1.75; }
+.vd-public-404__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+@media (max-width: 850px) {
+  .vd-public-header__explore { display: none; }
+  .vd-public-header { gap: 20px; padding-inline: 18px; }
+  .vd-public-header__account { gap: 15px; }
+  .vd-public-404 { grid-template-columns: 1fr; gap: 40px; padding: 55px 20px; text-align: center; }
+  .vd-public-404__art { max-width: 300px; }
+  .vd-public-404__copy > p { margin-inline: auto; }
+  .vd-public-404__actions { justify-content: center; }
+  .vd-public-footer { flex-wrap: wrap; gap: 18px 30px; }
+  .vd-public-footer p { flex-basis: 100%; }
+}
+@media (max-width: 480px) {
+  .vd-public { padding-inline: 12px; }
+  .vd-public-header { min-height: 74px; padding: 10px 12px; gap: 10px; }
+  .vd-public .vd-public-brand { font-size: 19px; gap: 7px; }
+  .vd-public-brand > svg { width: 24px; }
+  .vd-public-header__account { gap: 10px; }
+  .vd-public-header nav a:not(.vd-public-button) { font-size: 12px; }
+  .vd-public-header .vd-public-button { padding: 11px 14px; font-size: 11px; }
+  .vd-public-404 { padding: 44px 12px; gap: 32px; }
+  .vd-public-404__art { max-width: 240px; border-radius: 25px; }
+  .vd-public-404 h1 { font-size: 40px; }
+  .vd-public-404__copy > p { font-size: 15px; margin-top: 18px; }
+  .vd-public-404__actions { margin-top: 24px; }
+  .vd-public-footer { padding: 24px 5px; gap: 12px 20px; }
+  .vd-public-footer nav { gap: 20px; margin-left: auto; }
+  .vd-public-footer p { font-size: 11px; }
+}
+@media (max-width: 359px) {
+  .vd-public .vd-public-brand { font-size: 17px; }
+  .vd-public-brand > svg { width: 21px; }
+  .vd-public-header { padding-inline: 8px; gap: 8px; }
+  .vd-public-header__account { gap: 8px; }
+  .vd-public-header .vd-public-button { padding-inline: 10px; font-size: 10px; }
+  .vd-public-header nav a:not(.vd-public-button) { font-size: 11px; }
+  .vd-public-footer nav { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .vd-public *, .vd-public *::before, .vd-public *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+@media (forced-colors: active) { .vd-public-header, .vd-public .vd-public-button, .vd-public-404__art { border: 1px solid CanvasText; } .vd-public a:focus-visible, .vd-public button:focus-visible { outline-color: Highlight; } }

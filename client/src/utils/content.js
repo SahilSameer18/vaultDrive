@@ -45,7 +45,7 @@ export async function fetchContent(url, { refreshUrl, ...options } = {}) {
     response = await fetch(url, { ...options, method: "GET", headers });
     if (response.ok) { await response.body?.cancel(); return { response, url }; }
   }
-  if (!response.ok) throw new Error(await contentErrorMessage(response));
+  if (!response.ok) throw Object.assign(new Error(await contentErrorMessage(response)), { status: response.status });
   return { response, url };
 }
 

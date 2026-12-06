@@ -11,7 +11,10 @@
     "preview": "vite preview",
     "build:vercel": "vite build && node scripts/build-vercel.js",
     "test:e2e": "playwright test",
-    "test:foundations": "playwright test --config playwright.foundations.config.js"
+    "test:foundations": "playwright test --config playwright.foundations.config.js",
+    "test:landing": "playwright test --config playwright.landing.config.js",
+    "test:auth": "playwright test --config playwright.auth.config.js",
+    "test:public": "playwright test --config playwright.public.config.js"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",

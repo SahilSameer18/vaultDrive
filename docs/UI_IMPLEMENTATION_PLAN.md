@@ -208,7 +208,8 @@ Local test success does not prove hosted CI, production migration, Google sign-i
 | Phase 2 file workspace | Implemented; [handoff](design/PHASE_2_IMPLEMENTATION.md). Comprehensive verification deferred to Phase6 at user request |
 | Phase 3 features and uploads | Implemented; [handoff](design/PHASE_3_IMPLEMENTATION.md). Configured favourites migration record confirmed; approved legacy storage rollout completed |
 | Phase 4 management screens | Complete; [verification](design/PHASE_4_VERIFICATION.md) |
-| Phase 5 public redesign / Phase 6 final handoff | Not started |
+| Phase 5 public redesign | Complete: landing, auth, public sharing, Terms, Privacy and 404; [completion record](design/PHASE_5_COMPLETION.md) |
+| Phase 6 final handoff | Next; not started |
 | Favourite schema migration | Added and checked in disposable PostgreSQL; configured database already records this migration |
 | Deployed production changes | Not performed |
 | Commits / pushes / deployment | Not performed |
@@ -233,3 +234,15 @@ During Phase3 the user reported unavailable old-file previews and approved updat
 ## Phase 4 completion
 
 Management screens, sharing, account settings and notifications are implemented. At the user's request, full integration verification was performed now rather than waiting for Phase 6. See [Phase 4 verification and screenshots](design/PHASE_4_VERIFICATION.md) for actual results and limits. Phase 5 public-page redesign is not started; Phase 6 still owns the final review after that redesign. README describes current product behavior; the interview guide remains unchanged.
+
+## Phase 5A — landing complete
+
+The complete public-page plan and approved landing/auth pictures are recorded in [the detailed plan](design/PHASE_5_PUBLIC_PLAN.md). The landing page is implemented and reviewed; [its handoff](design/PHASE_5_LANDING_HANDOFF.md) records actual focused checks and screenshots. The user-reported duplicate hero entrance and workspace curve were fixed. Auth, public sharing and legal/404 redesigns remain pending. This partial Phase 5 delivery does not finish Phase 5 or Phase 6.
+
+## Phase 5B/C — authentication complete
+
+The user then authorized both auth pages. Sign-in and registration now use the approved shared layout, with requested placeholders and preserved session/API behavior. See [the auth handoff](design/PHASE_5_AUTH_HANDOFF.md) for focused checks, real isolated API journeys and rendered evidence. Public sharing, legal/404 and Phase 6 remain pending.
+
+## Phase 5 completion
+
+The user subsequently authorized all remaining Phase 5 work. Public sharing, Terms, Privacy and 404 now match the approved system. All Phase 5 pages are implemented. [The completion record](design/PHASE_5_COMPLETION.md) contains actual checks, screenshots and limits. The legal text and dates were preserved. Phase 6 remains the separate final whole-site review; it has not started.

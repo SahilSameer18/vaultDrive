@@ -343,11 +343,11 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   height: 0 !important;
 }
 
-/* ─── Override Browser Autofill Background Hijacking ──────────────────────── */
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus,
-input:-webkit-autofill:active {
+/* Legacy controls only; foundation .vd-input fields use their surface tokens. */
+input:not(.vd-input):-webkit-autofill,
+input:not(.vd-input):-webkit-autofill:hover,
+input:not(.vd-input):-webkit-autofill:focus,
+input:not(.vd-input):-webkit-autofill:active {
   -webkit-box-shadow: 0 0 0 1000px var(--color-vault-bg) inset !important;
   -webkit-text-fill-color: var(--color-vault-text) !important;
   caret-color: var(--color-vault-text) !important;

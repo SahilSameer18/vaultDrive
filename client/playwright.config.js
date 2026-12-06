@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
-  testDir: "./e2e", testIgnore: /foundations\.spec\.js/, fullyParallel: false, workers: 1, retries: 0, timeout: 45_000,
+  outputDir: "./test-results/journeys",
+  testDir: "./e2e", testIgnore: /(?:foundations|landing|auth-ui|public-pages)\.spec\.js/, fullyParallel: false, workers: 1, retries: 0, timeout: 45_000,
   reporter: "list", globalTeardown: "./e2e/teardown.js",
   use: { baseURL: "http://localhost:4173", trace: "retain-on-failure" },
   projects: [

@@ -696,3 +696,17 @@ The reported PDF was a legacy upload-delivery asset; protected content delivery 
 ## Phase 4 completion — December 6, 2026
 
 Management screens, sharing, Recent uploads, Trash, Storage, Account settings and Notifications are implemented with the approved fixed mixed surfaces. The user requested full integration testing now; see [Phase 4 verification](docs/design/PHASE_4_VERIFICATION.md) for results, screenshots and limitations. Phase 5 public redesign and Phase 6 final cross-site handoff remain pending. No additional theme mode or Move workflow was introduced.
+
+## Approved Phase 5 public-page plan — December 6, 2026
+
+The user approved the generated full landing and sign-in/registration previews, requested planning every public page now and implementing only the landing first. [The detailed public-page plan](docs/design/PHASE_5_PUBLIC_PLAN.md) records page structures, tokens, copy, assets, responsive layouts, motion, loading/error states and implementation order. It expands this master brief. New approved auth titles are “Welcome back.” and “Your vault starts here.”; backend validation remains authoritative over picture text. Approved references are saved alongside the plan. Existing private UI is locked. Use the existing Motion library and native scroll; no dependency installation or generic photography floor supersedes the approved product design.
+
+The landing is now implemented. [The landing handoff](docs/design/PHASE_5_LANDING_HANDOFF.md) records 12 passing focused browser checks, lint/build, rendered references and review corrections. User feedback refined the hero to a once-per-document 520ms entrance and the workspace tab to a continuous curve. Tablet text/art overlap and mobile selected metadata contrast were also corrected. Auth and other public pages remain pending.
+
+## Phase 5B/C — both auth pages implemented
+
+The user subsequently authorized both sign-in and registration. They now share the approved charcoal artwork/pearl form layout and existing foundation controls, with useful placeholders, truthful password requirements, Google sizing, field validation and request/error handling. [The auth handoff](docs/design/PHASE_5_AUTH_HANDOFF.md) records scope, screenshots and actual checks. Public sharing, legal/404 redesign and Phase 6 remain pending. Private pages and the interview guide remain unchanged.
+
+## Phase 5 complete — December 6, 2026
+
+Following authorization to finish Phase 5, public file sharing, Terms, Privacy and 404 are implemented with the approved fixed mixed surfaces. Sharing has safe inline previews, full view, anonymous downloads, local skeletons/retry, and accurate unavailable states. Legal pages preserve existing wording/dates and provide native section links with current-section tracking. [The completion record](docs/design/PHASE_5_COMPLETION.md) records actual checks, independent rendered review and limitations. All Phase 5 pages are now complete; Phase 6 is next and is not started. No commit, push or deployment was performed by the agent.

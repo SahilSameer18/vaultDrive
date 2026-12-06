@@ -1,245 +1,83 @@
-import { useLatestRequest } from "../hooks/useLatestRequest";
-import { useEffect, useState, useCallback } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { filesApi } from "../api/files.api";
-import { FileCategoryIcon } from "../utils/fileIcons";
+import { useLatestRequest } from "../hooks/useLatestRequest";
 import { formatBytes, formatDate } from "../utils/formatters";
 import { handleFileDownload } from "../utils/download";
+import { publicShareContentUrl, publicShareFailure } from "../utils/publicShare";
+import { Button } from "../components/ui/foundations";
+import { Skeleton } from "../components/ui/feedback";
+import Icon from "../components/ui/Icon";
+import PublicLayout from "../components/public/PublicLayout";
+import PublicFilePreview from "../components/public/PublicFilePreview";
 import FilePreviewModal from "../components/file/FilePreviewModal";
-import VaultLoadingScreen from "../components/ui/VaultLoadingScreen";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api/v1";
-const API_ORIGIN = API_URL.replace(/\/api\/v1\/?$/, "");
-
-const resolveContentUrl = (url) => {
-  if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  return `${API_ORIGIN}${url.startsWith("/") ? "" : "/"}${url}`;
-};
+import "../styles/public-share.css";
 
 export default function PublicSharePage() {
   const { shareToken } = useParams();
+  // A token change must never display the previous file or retain its preview.
+  return <SharedFile key={shareToken} token={shareToken} />;
+}
+
+function SharedFile({ token }) {
   const [file, setFile] = useState(null);
-  const [contentUrl, setContentUrl] = useState("");
-  const { run, cancel, loading, error } = useLatestRequest();
-  const [downloadError, setDownloadError] = useState(null);
+  const [url, setUrl] = useState("");
+  const [status, setStatus] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const mounted = useRef(false);
+  const downloadLock = useRef(false);
+  const { run, cancel, loading, error } = useLatestRequest();
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const fetchShareMetadata = useCallback(async () => {
-    const res = await run((signal) => filesApi.getByShareToken(shareToken, { signal }), (response) => {
-      setFile(response.data.data.file); setContentUrl(resolveContentUrl(response.data.data.contentUrl));
+  const fetchMetadata = useCallback(async () => {
+    const response = await run(async signal => {
+      try {
+        const result = await filesApi.getByShareToken(token, { signal });
+        if (typeof result.data?.data?.file?.name !== "string") throw new Error("File details are unavailable.");
+        publicShareContentUrl(result.data.data.contentUrl, token);
+        return result;
+      } catch (reason) {
+        if (!signal.aborted) { setStatus(reason.response?.status || 0); setFile(null); setUrl(""); setPreviewOpen(false); }
+        throw reason;
+      }
+    }, result => {
+      setFile(result.data.data.file);
+      setUrl(publicShareContentUrl(result.data.data.contentUrl, token));
+      setStatus(0);
     });
-    return res ? resolveContentUrl(res.data.data.contentUrl) : null;
-  }, [shareToken, run]);
-  useEffect(() => {
-    setFile(null); setContentUrl(""); setPreviewOpen(false); setDownloadError(null);
-    fetchShareMetadata(); return cancel;
-  }, [fetchShareMetadata, cancel]);
-  const handleRefreshContentUrl = fetchShareMetadata;
-  const onDownloadClick = async () => {
-    if (!contentUrl || !file || downloading) return;
-    try {
-      setDownloading(true); setDownloadError(null);
-      await handleFileDownload(contentUrl, file.name, { refreshUrl: fetchShareMetadata });
-    } catch (err) { setDownloadError(err.message); }
-    finally { setDownloading(false); }
-  };
+    return response ? publicShareContentUrl(response.data.data.contentUrl, token) : null;
+  }, [run, token]);
+  useEffect(() => { fetchMetadata(); return cancel; }, [fetchMetadata, cancel]);
 
-  if (loading && !file) {
-    return (
-      <VaultLoadingScreen
-        message="Loading file…"
-        headerTag="Shared File"
-        footerTag="Secure Link"
-      />
-    );
+  async function download() {
+    if (!url || !file || downloadLock.current) return;
+    downloadLock.current = true; setDownloading(true); setDownloadError("");
+    try { await handleFileDownload(url, file.name, { refreshUrl: fetchMetadata }); }
+    catch (reason) {
+      if (mounted.current && [401, 403, 404, 410].includes(reason.status)) await fetchMetadata();
+      if (mounted.current) setDownloadError(reason.message || "Unable to start the download. Please try again.");
+    }
+    finally { downloadLock.current = false; if (mounted.current) setDownloading(false); }
   }
-
-  return (
-    <div className="min-h-screen bg-[var(--theme-bg)] text-[var(--color-vault-text)] font-sans flex flex-col justify-between relative selection:bg-vault-accent/30 selection:text-white overflow-x-hidden">
-      
-      {downloadError && <p role="alert" className="p-4 text-rose-300">{downloadError}</p>}
-      {/* Background Architectural Canvas */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute inset-0 bg-grid-pattern opacity-30" />
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[450px] bg-gradient-to-b from-vault-accent/[0.08] via-transparent to-transparent blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_20%,var(--theme-bg)_85%)]" />
-      </div>
-
-      {/* Top Header Bar */}
-      <header className="relative z-10 border-b border-[var(--theme-border)] bg-[var(--theme-surface)]/80 backdrop-blur-2xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-vault-accent rounded-lg p-1">
-            <div className="w-8 h-8 rounded-lg bg-[var(--theme-surface)] border border-vault-accent/40 flex items-center justify-center shadow-lg transition-transform group-hover:scale-105">
-              <svg className="w-4 h-4 text-vault-accent" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" strokeWidth="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                <circle cx="12" cy="16" r="1.5" fill="currentColor" />
-              </svg>
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-sm tracking-tight text-[var(--color-vault-text)]">VaultDrive</span>
-              <span className="text-xs text-[var(--color-vault-muted)]">Public Handover</span>
-            </div>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-md flex items-center gap-1.5 shadow-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Secure Link
-            </span>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Viewport Content */}
-      <main className="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8">
-        <div className="w-full max-w-xl text-center">
-          
-          {error ? (
-            /* Error State Chassis */
-            <div className="depth-vault-chassis rounded-2xl p-6 sm:p-10 border border-rose-500/30 text-center space-y-5 shadow-2xl relative overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-rose-500/50 to-transparent" />
-              
-              <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto shadow-inner">
-                <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none">
-                  <path d="M12 9v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
-
-              <div>
-                <h2 className="text-xl sm:text-2xl font-bold text-[var(--color-vault-text)] mt-1">
-                  Link Unavailable
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--color-vault-muted)] mt-2 leading-relaxed max-w-md mx-auto">
-                  This link is invalid or has expired. Ask the sender for a new link.
-                </p>
-              </div>
-
-              <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
-                <Link
-                  to="/"
-                  className="tactile-btn px-6 py-2.5 rounded-xl text-xs font-semibold text-white bg-vault-accent hover:bg-vault-accent-hover transition-colors shadow-md text-center"
-                >
-                  Return to Main Portal
-                </Link>
-              </div>
-            </div>
-          ) : file ? (
-            /* Verified File Payload Chassis */
-            <div className="depth-vault-chassis rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] shadow-2xl overflow-hidden text-left relative">
-              
-              {/* Main Payload Card Body */}
-              <div className="p-5 sm:p-7 space-y-6">
-                
-                {/* File Icon & Identity Header */}
-                <div className="flex items-start gap-4">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[var(--theme-bg)] border border-[var(--theme-border)] flex items-center justify-center shrink-0 shadow-inner group">
-                    <FileCategoryIcon mimetype={file.mimeType} className="w-7 h-7 sm:w-8 sm:h-8 text-vault-accent transition-transform group-hover:scale-110" />
-                  </div>
-                  
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="px-2 py-0.5 rounded text-xs bg-white/[0.04] border border-white/[0.08] text-[var(--color-vault-muted)]">
-                        {file.mimeType?.split("/")[1] || "File"}
-                      </span>
-                      <span className="text-[10px] font-mono text-[var(--color-vault-muted)]">
-                        {formatBytes(file.size)}
-                      </span>
-                    </div>
-                    <h1 className="text-base sm:text-lg font-bold text-[var(--color-vault-text)] truncate" title={file.name}>
-                      {file.name}
-                    </h1>
-                    <p className="text-xs text-[var(--color-vault-muted)] mt-0.5 font-mono">
-                      Uploaded: {formatDate(file.createdAt)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Sender Attribute Box */}
-                <div className="grid grid-cols-1 gap-3 text-xs font-mono">
-                  <div className="p-3 rounded-xl bg-[var(--theme-bg)] border border-[var(--theme-border)]">
-                    <div className="text-xs text-[var(--color-vault-muted)] mb-1">
-                      Shared By
-                    </div>
-                    <div className="text-[var(--color-vault-text)] font-semibold truncate flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-white/30" />
-                      {file.user?.name || file.user?.username ? `@${file.user.username || file.user.name}` : "A VaultDrive user"}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Action Handlers */}
-                <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewOpen(true)}
-                    className="w-full sm:flex-1 py-3 px-4 rounded-xl text-xs font-semibold border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--color-vault-text)] hover:border-vault-accent hover:bg-[var(--theme-panel)] transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
-                  >
-                    <svg className="w-4 h-4 text-[var(--color-vault-muted)]" viewBox="0 0 24 24" fill="none">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" strokeWidth="2" />
-                      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
-                    </svg>
-                    Preview
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onDownloadClick}
-                    disabled={downloading}
-                    className="w-full sm:flex-1 py-3 px-4 rounded-xl text-xs font-semibold text-white bg-vault-accent hover:bg-vault-accent-hover transition-all cursor-pointer flex items-center justify-center gap-2 shadow-lg shadow-vault-accent/20 active:scale-98 disabled:opacity-60 tactile-btn"
-                  >
-                    {downloading ? (
-                      <>
-                        <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Streaming...</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        <span>Download File</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-              </div>
-
-              {/* Footer */}
-              <div className="px-5 sm:px-7 py-3 bg-[var(--theme-bg)]/60 border-t border-[var(--theme-border)] flex items-center justify-end text-xs text-[var(--color-vault-muted)]">
-                <Link to="/privacy" className="hover:text-[var(--color-vault-text)] underline">
-                  Privacy Policy
-                </Link>
-              </div>
-
-            </div>
-          ) : null}
-
-        </div>
-      </main>
-
-      {/* Persistent Page Footer */}
-      <footer className="relative z-10 border-t border-[var(--theme-border)] bg-[var(--theme-bg)] py-4 text-center text-xs text-[var(--color-vault-muted)] flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-6 px-4">
-        <span>© 2026 VaultDrive</span>
-        <span className="hidden sm:inline opacity-30">•</span>
-        <Link to="/" className="text-vault-accent hover:underline">
-          Return to Portal
-        </Link>
-      </footer>
-
-      {/* Modal Preview Layer */}
-      {file && (
-        <FilePreviewModal
-          isOpen={previewOpen}
-          onClose={() => setPreviewOpen(false)}
-          file={{ ...file, url: contentUrl }}
-          onRefreshUrl={handleRefreshContentUrl}
-        />
-      )}
-
-    </div>
-  );
+  const failure = publicShareFailure(status);
+  return <PublicLayout className="vd-public-share">
+    <main id="public-main" tabIndex={-1} className="vd-public-share__main">
+      {loading && !file ? <section className="vd-public-share__skeleton" aria-labelledby="shared-loading-title"><h1 id="shared-loading-title">Opening your shared file</h1><Skeleton label="Loading shared file details" lines={3} /><div className="vd-public-share__skeleton-frame"><Skeleton label="Preparing file preview" lines={4} /></div></section>
+        : error ? <section className="vd-public-share__unavailable" role="alert"><span className="vd-public-share__symbol"><Icon name="warning" size={34} /></span><h1>{failure.title}</h1><p>{failure.description}</p><div className="vd-public-share__actions"><Button onClick={fetchMetadata} loading={loading}>Try again</Button><Link className="vd-public-button vd-public-button--secondary" to="/">Back to home</Link></div></section>
+        : file && <>
+          <div className="vd-public-share__intro"><p>Shared with you</p><span>No account needed to preview or download.</span></div>
+          <section className="vd-public-share__file" aria-labelledby="shared-file-title">
+            <div className="vd-public-share__identity"><span className="vd-public-share__symbol"><Icon name="document" size={28} /></span><div><h1 id="shared-file-title">{file.name}</h1><p>{formatBytes(file.size)}{file.mimeType && <span> · {file.mimeType}</span>}</p></div></div>
+            <div className="vd-public-share__actions"><Button variant="secondary" icon="eye" onClick={() => setPreviewOpen(true)}>Full preview</Button><Button icon="download" loading={downloading} loadingLabel="Starting download" onClick={download}>Download</Button></div>
+          </section>
+          {downloadError && <p className="vd-public-share__download-error" role="alert">{downloadError}</p>}
+          <PublicFilePreview key={`${file.id}:${url}`} file={file} url={url} refreshUrl={fetchMetadata} />
+          <div className="vd-public-share__metadata"><dl>{file.user?.username && <div><dt>Shared by</dt><dd>@{file.user.username}</dd></div>}{file.createdAt && <div><dt>Uploaded</dt><dd>{formatDate(file.createdAt)}</dd></div>}<div><dt>Access</dt><dd>Anyone with this active link</dd></div></dl><p>The owner can stop sharing this file. Copies already downloaded remain with the recipient.</p></div>
+          <aside className="vd-public-share__invitation"><Icon name="folder" size={26} /><div><h2>A home for your own files.</h2><p>Organize your work and share it when you're ready.</p></div><Link className="vd-public-button vd-public-button--secondary" to="/">Explore VaultDrive</Link></aside>
+        </>}
+    </main>
+    {file && <FilePreviewModal isOpen={previewOpen} onClose={() => setPreviewOpen(false)} file={{ ...file, url }} onRefreshUrl={fetchMetadata} />}
+  </PublicLayout>;
 }

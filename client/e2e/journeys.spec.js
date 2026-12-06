@@ -30,13 +30,58 @@ test.beforeEach(async ({ context }, info) => {
 async function register(page, info) {
   const name = `user_${info.project.name}_${Date.now()}`;
   await page.goto("/register");
-  await page.getByLabel("Username", { exact: true }).fill(name);
-  await page.getByLabel("Email Address", { exact: true }).fill(`${name}@example.test`);
-  await page.getByLabel("Master Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  await page.locator("#register-username").fill(name);
+  await page.locator("#register-email").fill(`${name}@example.test`);
+  await page.locator("#register-password").fill(password);
+  await page.locator("#register-submit").click();
   await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
   return { name, email: `${name}@example.test` };
 }
+
+test("auth pages register and sign in against the real isolated API", async ({ page, context }, info) => {
+  const owner = await register(page, info);
+  const logout = await context.request.post(`${api}/auth/logout`, { headers: origin });
+  expect(logout.ok()).toBe(true);
+  await page.goto(`/register?email=${encodeURIComponent(owner.email)}`);
+  await expect(page.locator("#register-email")).toHaveValue(owner.email);
+  await page.locator("#register-username").fill(owner.name);
+  await page.locator("#register-password").fill(password);
+  await page.locator("#register-submit").click();
+  await expect(page.locator("#register-email-error")).toContainText("already exists");
+  await page.getByRole("paragraph").filter({ hasText: "Already have an account?" }).getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.locator("#login-identifier").fill(owner.email);
+  await page.locator("#login-password").fill("incorrect-password");
+  await page.locator("#login-submit").click();
+  await expect(page.getByRole("alert")).toContainText("incorrect");
+  await page.locator("#login-password").fill(password);
+  await page.locator("#login-submit").click();
+  await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
+});
+
+test("public share opens, downloads and revokes through the real isolated API", async ({ page, context }, info) => {
+  await register(page, info);
+  await upload(page, "public-phase5.txt");
+  await expect.poll(async () => (await getFile(context, "public-phase5.txt"))?.name).toBe("public-phase5.txt");
+  const file = await getFile(context, "public-phase5.txt");
+  const shared = await context.request.post(`${api}/files/${file.id}/share-link`, { headers: origin });
+  expect(shared.ok()).toBe(true);
+  const { shareUrl, shareToken } = (await shared.json()).data;
+  const recipient = await context.browser().newContext();
+  try {
+    await providers(recipient);
+    const publicPage = await recipient.newPage();
+    await publicPage.goto(shareUrl);
+    await expect(publicPage.locator(".vd-public-preview pre")).toContainText("private fixture content");
+    expect((await recipient.request.get(`${api}/auth/me`)).status()).toBe(401);
+    const downloaded = publicPage.waitForEvent("download");
+    await publicPage.getByRole("button", { name: "Download", exact: true }).click();
+    expect((await downloaded).suggestedFilename()).toBe("public-phase5.txt");
+    expect((await context.request.delete(`${api}/files/${file.id}/share-link`, { headers: origin })).ok()).toBe(true);
+    expect((await recipient.request.get(`${api}/files/share/${shareToken}`)).status()).toBe(404);
+    await publicPage.getByRole("button", { name: "Download", exact: true }).click();
+    await expect(publicPage.getByRole("heading", { name: "This link is unavailable", exact: true })).toBeVisible();
+  } finally { await recipient.close(); }
+});
 async function navigate(page, path, label, info) {
   if (info.project.name === "mobile") await page.getByRole("button", { name: "Toggle Navigation Menu" }).click();
   await page.locator(`.vd-sidebar a[href="${path}"]`).first().click();
