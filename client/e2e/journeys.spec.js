@@ -58,6 +58,35 @@ test("auth pages register and sign in against the real isolated API", async ({ p
   await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
 });
 
+test("a late signed-out refresh cannot send a successful login back to the login page", async ({ page, context }, info) => {
+  const owner = await register(page, info);
+  expect((await context.request.post(`${api}/auth/logout`, { headers: origin })).ok()).toBe(true);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let started;
+  const refreshStarted = new Promise(resolve => { started = resolve; });
+  await context.route("**/api/v1/auth/refresh", async route => {
+    started(); await gate;
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ message: "Old session expired" }) });
+  });
+  try {
+    await page.goto("/login");
+    await refreshStarted;
+    await page.locator("#login-identifier").fill(owner.email);
+    await page.locator("#login-password").fill(password);
+    await page.locator("#login-submit").click();
+    await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
+    const failedRefresh = page.waitForResponse(response => response.url().endsWith("/auth/refresh"));
+    release();
+    await (await failedRefresh).finished();
+    // Allow the interceptor and the resulting React render to process the response.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
+    expect((await context.request.get(`${api}/auth/me`)).status()).toBe(200);
+  } finally { release(); }
+});
+
 test("public share opens, downloads and revokes through the real isolated API", async ({ page, context }, info) => {
   await register(page, info);
   await upload(page, "public-phase5.txt");

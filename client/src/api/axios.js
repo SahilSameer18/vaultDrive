@@ -14,7 +14,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-installSessionRefresh(api, {
+export const beginSessionChange = installSessionRefresh(api, {
   onExpired: () => window.dispatchEvent(new Event("vault:session-expired")),
   runExclusive: (work) => typeof navigator !== "undefined" && navigator.locks
     ? navigator.locks.request("vault:refresh-session", work) : work(),

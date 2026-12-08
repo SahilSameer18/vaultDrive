@@ -74,3 +74,43 @@ test("persistent conflict stops after one retry and clears local auth once", asy
   assert.ok(results.every((result) => result.status === "rejected" && result.reason.response.status === 409));
   assert.deepEqual(counts(), { refreshed: 2, expired: 1, exclusive: 1 });
 });
+
+test("a delayed pre-login 401 never refreshes or expires the new session", async () => {
+  let release, started, expired = 0, refreshed = 0;
+  const sent = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const api = axios.create({ adapter: async config => {
+    if (config.url === "/files") { started(); await gate; }
+    else refreshed++;
+    throw new AxiosError("Unauthorized", "ERR_BAD_REQUEST", config, null, { status: 401 });
+  } });
+  const beginSessionChange = installSessionRefresh(api, { onExpired: () => expired++ });
+  const pending = assert.rejects(api.get("/files"));
+  await sent;
+  beginSessionChange();
+  release(); await pending;
+  assert.equal(refreshed, 0); assert.equal(expired, 0);
+});
+
+test("new-session requests do not join an old session's pending refresh", async () => {
+  let release, started, refreshed = 0, expired = 0;
+  const sent = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const api = axios.create({ adapter: async config => {
+    const reject = () => { throw new AxiosError("Unauthorized", "ERR_BAD_REQUEST", config, null, { status: 401 }); };
+    const success = () => ({ config, status: 200, headers: {}, data: {} });
+    if (config.url === "/auth/me") return reject();
+    if (config.url === "/auth/refresh") {
+      refreshed++;
+      if (refreshed === 1) { started(); await gate; return reject(); }
+      return success();
+    }
+    return config._retry ? success() : reject();
+  } });
+  const beginSessionChange = installSessionRefresh(api, { onExpired: () => expired++ });
+  const old = assert.rejects(api.get("/old-account-files"));
+  await sent; beginSessionChange();
+  assert.equal((await api.get("/new-account-files")).status, 200);
+  release(); await old;
+  assert.equal(refreshed, 2); assert.equal(expired, 0);
+});
