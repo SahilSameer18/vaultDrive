@@ -6,6 +6,8 @@ The proposed next quality pass is documented separately in [the product quality 
 
 The separate product expansion is specified in [VaultDrive Packs — eight-phase implementation plan](VAULTDRIVE_PACKS_IMPLEMENTATION_PLAN.md). Its phases P1–P8 cover preparation checklists, readiness, templates, fixed delivery versions, recipient access/responses and controlled file requests. This plan is saved for review; Packs implementation has not started.
 
+The same document now appends six extra phases, P9–P14, after the unchanged core eight: protected/expiring links, access history, blind Drop Links, one-time download sessions, temporary-file scheduling and browser-encrypted Locked Mode. These are planning only, with explicit release/security gates.
+
 [Master design specification](../design-brief.md) is the visual and behavioral authority. Its exact typography, mixed-surface roles, structures, states and motion catalogue apply throughout. Selected pictures are in [design/references](design/references/). This roadmap does not authorize a commit, push, deployment or database migration now.
 
 ## Scope and order

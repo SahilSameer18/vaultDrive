@@ -451,3 +451,284 @@ The A–F quality plan remains available for deeper visual/performance/user rese
 | P8 — Integration and release handoff | Not started |
 
 **Next action after plan review: implement P1 only when requested.** No implementation is implied by saving this plan. A successful portfolio demonstration should be explainable as: “I built a system for preparing complete document packs, publishing a specific delivery and resolving missing files—not just storing documents.” Use the final phrase only after the corresponding workflow is built.
+
+---
+
+## 14. Extras — six additional phases after the original P1–P8
+
+Added December 8, 2026. **The original eight phases above remain unchanged.** This appendix adds P9–P14: fourteen planned phases in total, comprising eight core Packs phases and six extras. None has started.
+
+Earlier statements deferring anonymous uploads, passcodes or browser encryption describe the original P1–P8 scope. This appendix introduces those later; it does not add work to an earlier phase. This is documentation only, not implementation/deployment authorization.
+
+| Phase | Feature | Dependency / reason for order |
+| --- | --- | --- |
+| P9 | Expiring and passcode/PIN-protected links | Establish one authoritative sharing policy |
+| P10 | Accurate access history | Define event/session meanings before one-time accounting |
+| P11 | Blind Drop Links and controlled anonymous collection | Extend core P7's reservations/submission review |
+| P12 | One-time download sessions | Reuse established policy and transfer/session model |
+| P13 | Temporary files: scheduled move to Trash | Integrate with source availability, packs and requests |
+| P14 | Browser-encrypted Locked Mode | Separate cryptographic design/recovery/review gate; keep last |
+
+### Rules for all six extras
+
+- Keep current UI identity and file/folder interactions, authentication protection, ordinary sharing, upload coordination, quota and Trash behavior.
+- Reuse existing PostgreSQL/Prisma transactions, validators, streaming and focus/error primitives. Introduce dependencies/services only after explaining necessity and privacy/cost trade-offs.
+- File, delivery, request, unlock and download-session capabilities remain distinct; a signed ticket for one action cannot grant another.
+- Enforce current permissions at metadata/ticket creation and every GET/HEAD/range/download path. UI toggles or JWT verification alone are insufficient.
+- Preserve legacy URLs/permissions through an explicit additive migration/adapter. Do not silently add expiry, quarantine or encryption to existing files.
+- No raw Cloudinary URLs, passcodes, access tokens or keys in logs/analytics. No false zero-knowledge, identity, proof-of-reading or downloaded-copy deletion claims.
+- Ship loading/empty/pending/success/validation/error/retry/expired/revoked/conflict states, keyboard/mobile and reduced-motion behavior with each feature.
+- Scoped meaningful tests/build/lint per phase; broader affected regression at final extension handoff. Security/quota tests cannot wait until the end.
+- README describes shipped product/setup only. Evidence belongs under docs/design/packs/extras/. Preserve the interview guide. No automatic commit, push, deployment, paid service or production mutation.
+
+### P9 — expiring and passcode/PIN-protected sharing
+
+**Outcome:** owner protects an ordinary file or published delivery with time-limited access and a separate secret. Recipient unlocks before metadata, preview or download is disclosed.
+
+**Depends on:** core P1–P8, particularly delivery permissions and streaming. This changes access policy, not stored encryption.
+
+#### UI and workflow
+
+1. Share dialog expiry choices: no expiry, 1 hour, 24 hours, 7 days, validated custom future timestamp. Store UTC; display exact date/time/timezone; server time is authoritative.
+2. Offer a generated strong passcode and optional numeric PIN of at least six digits with a strength warning. Sharing PIN is distinct from account password and should be communicated separately from the link where practical.
+3. Owner summary shows resource/delivery version, expiry/protection/state, Rotate and Revoke. Changes are explicit. Show generated raw secret/link at creation/rotation only; if lost, reset/rotate rather than revealing stored plaintext.
+4. Before unlock, recipient sees a generic gate, not the protected filename, thumbnail, hidden preview DOM or content URL. Include labelled input, Show/Hide, paste/password-manager support, wrong-code feedback, pending state and cooldown.
+5. After unlock, reuse authorised preview/download. Expiry, revocation, source unavailability and service outage have accurate, distinct states. A reload may require unlocking again.
+6. Use “Link expires” and “Passcode protected.” Do not imply stored-file encryption, verified identity or destruction of existing copies.
+
+#### Backend and data
+
+- Consolidate ordinary-file and delivery policy evaluation into one service. Extend/adapt core DeliveryLink instead of duplicating checks in separate controllers.
+- Proposed policy fields: owner, exclusive file-or-delivery target, tokenDigest, expiresAt, passcodeHash, policyVersion, revokedAt and timestamps; enforce uniqueness/target constraints and owner/state indexes.
+- New public tokens contain at least 32 random bytes; persist digest only. Build an idempotent compatibility migration/adapter for legacy File.shareToken/isPublic and core delivery links, preserving current URLs and indefinite defaults.
+- Every legacy metadata/content/ticket route resolves current policy. Existing public badges/filters must reflect expiry/revocation. Expiry enforcement cannot depend on a cleanup job.
+- Use a vetted password KDF; prefer Argon2id for a new hash format or justify a supported alternative. Explain a new dependency before adding it. Do not change account password storage for this feature. No plaintext passcodes, URL parameters or localStorage persistence. [OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+- Enforce atomic per-link/per-source failure windows and cooldown across instances, with cheap throttling before expensive hashing. PostgreSQL can support initial shared counters; process-memory counters alone cannot. Avoid permanent stranger-triggered link lockout.
+- Successful unlock issues a short-lived random grant stored as a digest server-side and held in browser memory. Protected metadata/tickets require that grant. No raw passcode in content URLs.
+- Bind grant/tickets to resource/policyVersion and recheck live state on GET/HEAD/range. Changing/removing a passcode, rotating/revoking or expiring/withdrawing invalidates old grants. Ticket lifetime cannot exceed link/grant expiry.
+- Existing named file/delivery grants stay independent. Revoking this link cannot revoke a separate grant or bytes already received.
+
+#### API, states and acceptance
+
+Owner create/update/rotate/revoke link-policy endpoints; public generic gate, POST unlock, protected metadata/ticket issuance, existing scoped streams. Validate ownership/action/resource; no raw File serialization that accidentally mints ordinary tickets.
+
+Test expiry boundaries with controlled clocks, wrong-code/cooldown races across instances, grant replay after change/revocation, protected metadata/legacy-route bypass, GET/HEAD/range and source Trash/purge. Disposable migration reruns preserve legacy URLs; desktop/mobile keyboard unlock succeeds; unprotected/account shares still work.
+
+**Handoff:** working expiry/passcode flow, gate screenshots, exact checks, compatibility rollout and limits. No production backfill is implied.
+
+### P10 — truthful access audit history
+
+**Outcome:** owner sees useful access activity without identifying anonymous people or claiming a server response proves reading/saving.
+
+**Depends on:** P9 link/unlock identities and the gateway. Keep this separate from core P6 workflow/review events.
+
+| Event | Meaning / limitation |
+| --- | --- |
+| Link page opened | Application page opened/requested; bots/prefetch may be included |
+| Preview requested | Authorised preview content requested; not proof of reading |
+| Download started | Server accepted explicit download; not proof of saving |
+| Response finished | Server finished its response; not browser persistence |
+| Transfer interrupted | Server observed an interruption; retry may still be possible |
+| Access denied | Bounded diagnostic count, not a named person's intent |
+
+#### Implementation
+
+1. Add ShareAccessEvent with owner/resource/link, timestamp/type, optional authenticated actor, random anonymous session/transfer identity and minimal status. Add owner/time/type indexes, bounded writes, pagination and retention cleanup.
+2. Instrument page-open, authorised preview, explicit download and stream finish/interruption. Group ranges/retries/PDF/video buffering so they do not become dozens of views/downloads. HEAD cannot count as a completed view/download.
+3. Show known account identity only when actually associated with authenticated access. Otherwise show Anonymous session. User-entered guest names and IP addresses do not verify identity.
+4. Owner-only Activity tab/panel provides filters, last activity, grouped outcomes, useful counts, loading/empty/no-results/error/retry and temporarily incomplete-data states. Session counts are not unique-person counts.
+5. Default to timestamps/events, excluding raw IP, location/device fingerprints, file contents, passcodes and token-bearing URLs. No geolocation service or detailed device analytics in this phase.
+6. Explain activity collection to recipients. Set default retention to 30 days, implement bounded/idempotent cleanup and document deletion/account lifecycle. Do not secretly retain aggregates indefinitely.
+7. Best-effort analytics insertion failure must not crash an otherwise authorised standard download; safe diagnostics indicate incomplete data. P12 access claims must be transactional, never based on analytics counters.
+8. Use manual refresh or bounded foreground polling; no fake live badge, background polling loop or owner notification for every range/PIN failure. [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
+
+#### Acceptance and checks
+
+PDF ranges group correctly; HEAD/retry does not inflate totals; interruption differs from response finish; other owners/recipients cannot enumerate events; anonymous access remains anonymous; cleanup is safe/idempotent; data failure is not rendered as zero usage.
+
+Test stream outcome/deduplication, owner isolation, redaction, bounded events and retention. Record an independent-recipient browser flow and owner activity view. No verified-reading/location claim.
+
+**Handoff:** accurate activity history, recipient notice, retention behavior and diagnostics.
+
+### P11 — blind Drop Links and controlled anonymous intake
+
+**Outcome:** contributors submit to an owner-selected destination without browsing its files, other submissions or unrelated account data.
+
+**Depends on:** core P7 signed-in requests/reservations/submission review, P9 capabilities and P10 events. Extend the existing upload coordinator and owner-quota pipeline rather than building a second system.
+
+#### Receiving workflow
+
+1. Owner creates Drop Link for one requirement or owned active folder, with instructions, expiry, allowed types, per-file/count/total-byte limits and optional passcode.
+2. Default remains named signed-in contributors. Owner explicitly opts into anonymous intake only after the gates below are operational; no automatic conversion of old requests.
+3. Anonymous page shows owner-approved public identity/instructions, limits and upload controls. Never expose folder children/identifiers, quota internals, other contributors or existing files.
+4. Issue a short-lived random upload session scoped to that request. Optional name/contact is unverified; it cannot become authenticated identity, file ownership or a browse permission.
+5. Contributor sees only their session's progress/receipt. Receipt capability cannot read the owner's files or other submissions; no searchable anonymous submission history.
+6. Owner reviews candidates, sees status/constraints/scan result and accepts/rejects. Acceptance may fulfil the requirement or admit the file to the folder; it does not make it public.
+7. Close/revoke/expire blocks new signing and confirmation. A previously signed provider transfer may still send bytes that need reconciliation; do not promise instant cancellation of all upstream transfers.
+
+#### Quarantine, abuse and storage
+
+- Owner quota covers reservations, confirmed candidates, quarantine and retained cleanup bytes exactly once. Server derives owner/request/namespace/destination from capability, never arbitrary browser owner/path fields.
+- Check request/session/expiry/count/byte budget before signing and again under owner lock at confirmation. Enforce per-capability/owner/session/source limits across instances, bounded active reservations and concurrency.
+- Introduce an ingest state with an additive default preserving existing file availability. New anonymous candidates are QUARANTINED, excluded from ordinary lists/pickers/tickets/delivery publication and readiness until cleared and accepted.
+- Quarantine is an authorisation state, not merely a special folder. No raw/public asset URL, preview or download can bypass it through ordinary file endpoints.
+- Select and validate malware-scanning approach, privacy, retention, cost, failure/retry and trusted result handling before enabling anonymous intake. No private files sent to a public scanning service without an explicit data-handling decision.
+- Scanner missing/unavailable keeps guest intake off or candidates quarantined. Owner acceptance cannot override required scan failure/absence. A passed scan is risk reduction, not a malware-free guarantee; provider metadata and claimed MIME are insufficient.
+- Owner accept is transactional/idempotent. Deleted/full/changed requirement gives an actionable conflict, not a silent attachment. Rejection records a reason and an explicit file/discard action, not silent irreversible deletion.
+- Reconcile expired/abandoned/unconfirmed/blocked assets with bounded retries and correct retained-byte accounting. Do not release quota while bytes/confirmation remain uncertain.
+- No default paid CAPTCHA/scanner/queue selection. Keep HTML/SVG/executable inline rendering restricted and validate size/type/filename/asset identity through existing safe boundaries. [OWASP upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
+
+#### Data/API and acceptance
+
+Extend PackFileRequest/PackSubmission and PendingUpload with validated anonymous capability/session/purpose context; add scan/ingest states and counters only as needed. Owner request management, generic public request page, scoped session/sign/confirm, contributor receipt and owner acceptance routes must have distinct permissions.
+
+Prove guests cannot browse, substitute another session/request/asset, overwrite files, change destination or publish a candidate. Concurrent upload budgets/quota hold. Closed/expired requests reject confirmation. Unscanned candidates cannot escape through legacy file/pack/share paths. Request errors/pending scan/rejected uploads have useful recovery states.
+
+Run disposable real DB quota/reservation races, scanner pass/fail/unavailable fixtures, intake-isolation negative tests, lost confirmation/reconciliation, owner acceptance conflicts and desktop/mobile contributor-owner journeys.
+
+**Handoff:** expanded signed-in blind collection plus anonymous collection only after scanner/abuse/cleanup gates pass. If services/approval are unavailable, anonymous release stays explicitly pending; do not claim the whole feature is enabled.
+
+### P12 — one-time download-session links
+
+**Outcome:** a public single-file link admits one claimed download session, then rejects further new claims.
+
+**Depends on:** P9 policy/grants and P10 session/event definitions. Analytics counters or HTTP finish callbacks are not permission authority.
+
+#### Exact behavior
+
+1. Initially single-file links only, not multi-file deliveries or ZIPs. No full-content preview in this mode: preview already transfers the bytes.
+2. Metadata page, passcode unlock, HEAD and prefetch do not consume a use. User explicitly presses Start download.
+3. Atomically claim one slot under a database uniqueness constraint; issue a short-lived download-session capability. Two simultaneous claimants cannot both win.
+4. Same session may perform bounded retries/range resume for the same immutable asset until fixed expiry. Retries do not allocate another slot or slide expiry indefinitely.
+5. Link expiry/revocation, changed policy and source unavailability override an existing session for new reads. Ordinary independent file/account access remains independent.
+6. Connection close/failure never automatically reopens the link. Retry through the same session, or owner explicitly rotates/reissues with a warning. Expired/lost session leaves the link consumed.
+7. A copied bearer capability is not uncopyable. Say “one download session,” not “only one person/copy” or “file destroys itself.” It cannot retract bytes already received.
+
+#### Implementation and UI
+
+Add DownloadClaim/DownloadSession with digest-backed credential, resource/policy version, claimedAt/expiresAt and state. Unique claim plus request idempotency must recover a lost claim response safely. Validate every GET/HEAD/range against live policy/claim; do not add full-file buffering merely to count uses.
+
+Owner mode selection explains preview/recovery limits. Recipient states: Available, Unlock, Claiming, Downloading, Retry this session, Used, Expired/Revoked and Service failure. Keep credentials in the agreed short-lived transport and out of logging/browser persistence. Download event statuses remain P10's honest meanings, not saved-file proof.
+
+#### Acceptance and checks
+
+Two concurrent claims yield one winner; HEAD/metadata/unlock do not consume; preview is unavailable; wrong PIN cannot claim; identical retry recovers the same claim; range resume remains bounded; expired/revoked policy and trashed source deny new reads; interruption never silently releases the slot.
+
+Use deterministic DB concurrency tests, malicious cross-file/ticket reuse, source/policy changes during transfer, upstream errors and actual desktop/mobile downloads. Confirm standard sharing/media previews outside one-time mode are unaffected.
+
+**Handoff:** functioning single-session handover, understandable owner/recipient states, concurrency proof and explicit limitations.
+
+### P13 — temporary files and scheduled move to Trash
+
+**Outcome:** owners optionally schedule ordinary owned files to leave the active vault after 7/30 days or a chosen date, with existing recoverable Trash behavior.
+
+**Depends on:** stable Trash/restore/quota/locking, pack references and intake rules. Source lifecycle is distinct from strict link expiry.
+
+#### Product rules and UX
+
+1. Opt-in per file, at successful upload confirmation or in file details. No default expiry for legacy files, folder-recursive schedule or uploader-controlled expiry on someone else's file.
+2. Display exact scheduled time/timezone and Edit/Cancel. Relative presets start at successful save, not initial signing. A schedule-save failure after upload leaves the saved file intact and offers retry without reupload.
+3. Explain affected packs/deliveries before setting the schedule. When actually trashed, working readiness becomes incomplete and source-dependent public/delivery reads become unavailable.
+4. Moving to Trash does not free quota; existing retention/permanent-cleanup rules remain authoritative. No new automatic irreversible purge in this phase.
+5. Restore clears the old schedule by default to prevent immediate re-Trash. Owner may explicitly choose another future schedule.
+6. This is scheduled cleanup, not a guarantee of disappearance at an exact second. A delayed cleanup job is different from P9's server-enforced link-expiry gate.
+7. Quarantined/pending submissions do not inherit a guest-chosen lifecycle. Owner schedules accepted files only. Templates, manifests, reviews and unrelated files are never implicitly deleted.
+
+#### Backend/job implementation
+
+Add indexed autoTrashAt and minimal processing state to File. Build a bounded idempotent command compatible with hosting scheduling; do not depend solely on an in-process timer. This planning request does not create a real automation or hosted cron job.
+
+Select candidate IDs in bounded pages, then use existing owner mutation locks and recheck schedule/state inside the transaction. Avoid locking unrelated accounts in reverse order. A cancelled/changed schedule must not be executed from stale candidate data. Coordinate restore/purge/batch operations and duplicate workers.
+
+Record actual move time, settle/clear schedule and emit deduplicated in-app events. Retry partial failures safely; expose backlog/last-success diagnostics without file contents/secrets. No external provider deletion inside a database transaction.
+
+#### Acceptance and checks
+
+Controlled-clock boundaries, two workers, edit/cancel during processing, already trashed/purging/deleted file, restore without a re-Trash loop, source-linked delivery/readiness behavior and unchanged quota until permanent cleanup. Test upload/save-schedule partial failure and ordinary unscheduled file regressions.
+
+**Handoff:** opt-in temporary organisation, tested job command/runbook and truthful quota/recovery copy. Actual hosted scheduling/live validation stays pending without applicable deployment configuration/authorization.
+
+### P14 — browser-encrypted Locked Mode, with design and review gate
+
+**Outcome:** optional new files are encrypted on-device before storage and decrypted on-device, within a documented threat model and deliberately bounded initial scope.
+
+**Depends on:** stable earlier upload/access/lifecycle behavior plus reviewed key management, file format and recovery design. This is a security project, not simply an upload toggle.
+
+#### Gate A — threat model, protocol and recovery before code
+
+1. Define protection against exposure of stored ciphertext/backups versus a compromised browser or server delivering modified JavaScript. Do not claim the operator can never obtain plaintext under every scenario.
+2. List visible metadata explicitly: owner, filename, ciphertext size and access metadata may remain visible in v1. In that case “zero knowledge” is an inaccurate blanket description.
+3. Use established cryptographic primitives and a reviewed design. Require competent independent security review before production enablement; do not invent a custom streaming protocol to fit large uploads.
+4. Specify random per-file data keys, AES-GCM authenticated encryption, unique nonces per key, passphrase KDF/salt/bounded versioned parameters, wrapped keys and authenticated envelope metadata. Confirm KDF choices against current guidance/device measurements before implementation.
+5. Encryption passphrase is not the sharing PIN/account password. A short PIN is inappropriate as the only defence against offline guessing. No plaintext key/passphrase reaches the server or appears in logs/localStorage.
+6. Define lost-passphrase consequences. Account password reset cannot recover the encrypted content; a recovery key requires its own deliberate design. No undisclosed server master-key backdoor.
+7. Version envelope/KDF fields and validate malicious values before expensive processing/memory allocation. Tampering, truncation and wrong-passphrase failures must not produce corrupt plaintext output.
+8. Review secure sharing/key exchange and passphrase-change/recovery/rotation behavior. No claim that expiring a ciphertext link invalidates keys or plaintext someone already obtained.
+
+If design/review is unavailable, keep a prototype off by default and mark security release pending. Passing functional tests alone does not establish a secure cryptographic system. [MDN security considerations](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API).
+
+#### Gate B — bounded first implementation
+
+- New opt-in owner uploads only. No silent bulk encryption, legacy-byte replacement or irreversible migration.
+- Proposed initial plaintext limit: 20 MiB, subject to actual device/memory checks and below the normal upload limit. Bound concurrency. Existing chunked network uploads do not prove whole-file browser encryption is memory-safe.
+- Separate local encrypt/decrypt, network transfer and server confirmation progress; support cancellation without corrupting confirmed files. Use worker processing where justified by measurements.
+- Store an opaque encrypted envelope, explicit encrypted-file flag/version and verified ciphertext size. Count encryption overhead in quota. Provider validation of ciphertext is not inspection of the original document type.
+- Existing preview/thumbnail/filter logic must not interpret ciphertext as a normal PDF/image. Initial owner download/decrypt and standard protected single-file sharing are supported; passphrase is exchanged separately and browser decrypts locally.
+- No server plaintext previews/scanning. Initially offer decrypted download; broader decrypted previews require a reviewed safe allowlist/sandbox path. Never execute decrypted HTML/SVG or derive safety from a claimed MIME type.
+- Locked files are excluded from pack readiness/publication, anonymous Drop intake and P12 one-time mode in the initial release until those interactions have separate designs. UI explains exclusions; do not mislabel encrypted data as corrupt.
+- Passphrase change uses a reviewed atomic key-rewrapping/re-encryption policy, with interrupted-operation recovery. Never overwrite the sole working envelope before recovery is guaranteed; cryptographic state must remain compatible with source immutability.
+- Release object URLs on close and minimise transient secret lifetime without claiming guaranteed browser memory zeroisation.
+- Existing Trash/restore/purge/scheduled cleanup applies to ciphertext. Warn about recovery limits; stored files and access features are not backups.
+
+#### Acceptance and checks
+
+Use standard cryptographic vectors and integration cases for round-trip, wrong passphrase, tamper/truncation, modified envelope/KDF parameters, uniqueness of keys/nonces and unauthorised capability reuse. Inspect network, provider fixtures, logs and error diagnostics for plaintext/key/passphrase leakage.
+
+Test small-file boundary, mobile/low-memory behavior, concurrent/cancelled processing, network/confirmation retry, rewrap interruption/recovery, source Trash/restore and every unsupported feature combination. Recheck the earlier sharing gateway so encryption never becomes an authorisation bypass.
+
+**Handoff:** reviewed threat model/protocol, compatibility/recovery matrix, actual local performance/security test results and staged rollout proposal. Keep production disabled until review and applicable release authorization are complete. Describe this as browser encryption within stated limits, not unqualified zero knowledge.
+
+## 15. Extra-feature compatibility and release matrix
+
+| Combination | Planned behavior |
+| --- | --- |
+| Standard file/delivery + expiry/passcode | Supported in P9 |
+| Access history + protected links | Supported in P10; grouped, truthful server events |
+| Signed-in blind intake + Packs | Core P7 extended in P11 |
+| Anonymous Drop Link | P11 opt-in only after quarantine/scanning/abuse/cleanup gates |
+| One-time link + full-content preview | Not supported; preview would disclose bytes before claim |
+| One-time link + multi-file delivery | Deferred; initial P12 mode is single-file only |
+| Scheduled source + pack/delivery | Allowed with warnings; actual Trash state changes availability |
+| Locked file + ordinary protected file sharing | Server gates ciphertext; recipient decrypts separately in browser |
+| Locked file + Packs/anonymous intake/one-time mode | Excluded from initial P14 release pending interaction design |
+| Anonymous viewer + verified acknowledgement | Unsupported without authenticated recipient identity |
+| Revocation + already downloaded copies | Cannot retract local copies |
+| Source purge + fixed manifest | Manifest remains; bytes unavailable; no archival guarantee |
+
+## 16. Extra-phase rollout, verification and documentation
+
+Suggested additive migrations: P9 link policies/unlock grants/attempt windows/compatibility; P10 access events/retention indexes; P11 anonymous sessions/ingest/scan state; P12 claims/download sessions; P13 schedules; P14 reviewed encrypted-envelope metadata. Do not build all future tables in P9.
+
+Run each migration in disposable PostgreSQL, verify compatibility and repeatability, and keep existing files defaulted to their present behavior. Public-link and key formats are versioned. Production migration/deployment, paid service configuration, scanner data transfers and real-user asset changes need applicable explicit authorization.
+
+Each phase records changed behavior, actual checks, screenshots/recordings, schema/rollout status, remaining limits and a short suggested commit message at docs/design/packs/extras/PHASE_N_HANDOFF.md. Create evidence only when produced. Keep README ordinary product/setup text, not an audit log, and preserve the interview guide.
+
+Before declaring the extension complete, run affected full client/server suites, lint/build, Prisma validation/migration checks, dependency checks, deployment artifact checks and cross-role browser regression. Preserve focused results rather than repeating everything for cosmetic/Markdown edits. Observe keyboard, reduced motion, narrow/zoom and actual supported device/engine behavior; identify unavailable checks honestly.
+
+Final extension scenario: protected standard link → correct/wrong secret and expiry → owner grouped access history → controlled anonymous submission/owner acceptance → one-time file session with interrupted retry → scheduled Trash/restore → reviewed Locked Mode round-trip. Use isolated accounts and non-sensitive fixtures; do not imply unsupported feature combinations work.
+
+Validate deployed cookies/Google, real storage, scanner behavior, retention/Trash scheduling and browser crypto only when access/authorization exists. Fixture/CI success is not proof of hosted operation. Keep anonymous intake and Locked Mode disabled while required external gates remain pending.
+
+## 17. Expanded progress and next action
+
+| Phase | Status |
+| --- | --- |
+| P1–P8 — Original core Packs plan | Unchanged; not started |
+| P9 — Expiring/passcode-protected links | Not started |
+| P10 — Access history | Not started |
+| P11 — Blind Drop Links | Not started; anonymous release gates explicit |
+| P12 — One-time download sessions | Not started |
+| P13 — Temporary-file scheduling | Not started |
+| P14 — Browser-encrypted Locked Mode | Not started; protocol/review gate required |
+
+**There are now 14 planned phases: the original eight plus six extras.** Start P1 only when requested; saving this appendix does not start implementation or authorize changes to users' assets.
