@@ -48,11 +48,13 @@ export default function WorkspaceItem(props) {
   const showImage = !isFolder && viewMode === "grid" && item.mimeType?.startsWith("image/") && item.mimeType !== "image/svg+xml" && item.size <= 10 * 1024 * 1024 && !imageFailed;
   const ext = item.name?.includes(".") ? item.name.split(".").pop().slice(0, 6).toUpperCase() : "FILE";
   const actionFor = (event, double = false) => workspaceItemAction({
+    folder: isFolder,
     touch: pointerType.current === "touch", narrow: window.matchMedia("(max-width: 767px)").matches,
     selecting: selectionMode, modified: event.ctrlKey || event.metaKey || event.shiftKey, held: held.current, double,
   });
   const activate = (event) => {
     if (event.target.closest("button, input, a")) return;
+    if (isFolder && event.detail > 1) return;
     const action = actionFor(event);
     held.current = false;
     if (action === "toggle") onToggle();

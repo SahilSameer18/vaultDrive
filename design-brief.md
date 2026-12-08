@@ -25,7 +25,7 @@ Confirmed by the user:
 - Redesign every existing page and supporting flow.
 - Combine expressive public-page motion with quick, restrained working-interface motion.
 - Meaningful new features may be proposed. Confirmed additions: favourites for owned files/folders, useful filters, a better details pane, and uploads that continue during in-app navigation. Other additions remain proposals.
-- Desktop files AND folders: one click selects/shows details; double-click or Open launches preview/enters the folder.
+- Desktop files: one click selects/shows details; double-click or Open launches preview. Desktop folders open on one click; their item menu provides Details.
 - Mobile: tap opens, Details is in overflow, long-press starts selection with a visible Select alternative.
 - Upload progress lives in a persistent panel across in-app pages; refreshing/closing the tab is not resumable upload support.
 
@@ -281,7 +281,7 @@ Desktop sidebar 232px expanded, 72px collapsed; overlay drawer on narrower scree
 ### File and folder interactions
 
 - Desktop file click: select that file, show its metadata in a nonmodal details pane, retain keyboard focus on the source item. Double-click or explicit Open opens full preview. Keyboard Enter opens preview. Selection styling must distinguish focused/inspected item from multi-selection checkboxes.
-- Desktop folder click: select the folder and show details; double-click or explicit Open enters it. Keyboard Enter enters it. This folder behavior is confirmed by the user, matching desktop file behavior.
+- Desktop folder click: open the folder on one click. Explicit Open and keyboard Enter also enter it; Details remains available in the item menu. Selection mode, checkboxes and modifier clicks select without opening. File behavior remains unchanged.
 - Checkboxes, Ctrl/Cmd-click and a visible Select action support multi-selection. Shift-range selects only the current loaded, visible item order; no claim to select unloaded pages. The batch bar states its exact selected count. Navigation/search/filter changes clear selections outside their scope.
 - Space toggles selection on a focused item; Ctrl/Cmd+A selects visible items when focus is outside inputs/editable regions. Escape dismisses the topmost popup first, then the details pane/selection as applicable. A full dialog owns Escape while open.
 - Mobile: tap file opens preview; tap folder enters it. Overflow contains Open, Details, Favourite and allowed owner actions. Long-press starts selection, with a visible Select action as an equally capable alternative. Cancel a long-press on scrolling/movement, avoid accidental actions and preserve text input behavior.
@@ -354,7 +354,7 @@ Title My files with a small optional greeting. The complete list/grid and detail
 
 `AppShell → Breadcrumb → FolderHeader → Same explorer sections → Destination-aware uploads`
 
-Breadcrumb keeps root/current/relevant ancestors; overflow opens a keyboard menu. Upload destination explicit. Owner-only rename/favourite/Trash; selected folder details use actual direct counts, never invented recursive totals. One click inspects, double-click/Open/Enter enters. Missing/restricted folder has Go to my files and an accurate error. Preserve back navigation and prevent stale scope results. Deep/corrupt trees have guarded traversal, not endless recursion.
+Breadcrumb keeps root/current/relevant ancestors; overflow opens a keyboard menu. Upload destination explicit. Owner-only rename/favourite/Trash; selected folder details use actual direct counts, never invented recursive totals. One click, explicit Open or Enter enters a folder; its item menu provides Details. File inspection/preview behavior is unchanged. Missing/restricted folder has Go to my files and an accurate error. Preserve back navigation and prevent stale scope results. Deep/corrupt trees have guarded traversal, not endless recursion.
 
 ### Favourites `/favourites`
 

@@ -290,7 +290,12 @@ test("folder navigation, rename, keyboard dialogs and restore destination", asyn
   await dialog.getByRole("textbox", { name: "Folder name", exact: true }).fill("Research");
   await dialog.getByRole("button", { name: "Create folder", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await fileMenu(page, "Research", "Open");
+  await page.getByRole("button", { name: "Select items", exact: true }).click();
+  const folder = page.getByRole("group", { name: "Research", exact: true });
+  await folder.getByRole("checkbox", { name: "Select Research", exact: true }).check();
+  await expect(page.getByRole("heading", { name: "My files", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Done selecting", exact: true }).click();
+  await folder.getByText("Research", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Research", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New folder", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Folder name", exact: true }).fill("Drafts");

@@ -13,7 +13,7 @@ Keep the approved direction:
 - Pearl canvas, white supporting surfaces, charcoal file workspace and preview surfaces.
 - Self-hosted Manrope, violet selection/accent, pastel folders and curved workbench geometry.
 - Rounded buttons, expanded/collapsed desktop sidebar and labelled mobile drawer.
-- Desktop click to inspect; double-click/Open to launch. Mobile tap to open; overflow for Details and long-press for selection.
+- Desktop folders open on one click, with Details in the item menu. Files retain single-click inspection and double-click/Open preview. Mobile tap to open; overflow for Details and long-press for selection.
 - Owned-file/folder favourites, server-side filters and the persistent upload coordinator.
 - Existing React, Motion, router and API architecture. Reuse primitives before adding components or dependencies.
 

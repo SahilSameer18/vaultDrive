@@ -225,8 +225,9 @@ charcoal file list/grid with a details panel. The sidebar can collapse on deskto
 smaller screens use a labelled navigation drawer. List/grid preference is saved
 in the current browser.
 
-On desktop, click a file or folder to inspect it; double-click, press Enter, or
-choose Open to open it. On touch screens, tap to open and use the item menu for
+On desktop, click a folder once to open it; choose Details in its item menu to
+inspect it. Click a file once to inspect it; double-click, press Enter, or choose
+Open to preview it. On touch screens, tap to open and use the item menu for
 Details. Use Select items, a checkbox, Space, or a touch long-press for batch
 selection. Supported files open in the built-in preview; other formats offer a
 download. Deep folder paths keep earlier folders available in a breadcrumb menu.
